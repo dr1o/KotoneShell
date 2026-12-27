@@ -219,7 +219,7 @@ def main() -> int:
     ctx.setContextProperty("NetworkBackend", network_backend)
     ctx.setContextProperty("Notifications", notifications_backend)
     ctx.setContextProperty("SnipBackend", snip_backend)
-    ctx.setContextProperty("TaskManager", task_manager)
+    ctx.setContextProperty("TaskManagerBackend", task_manager)
     ctx.setContextProperty("HardwareControl", hardware_control)
     ctx.setContextProperty("Sfx", sfx_backend)
     ctx.setContextProperty("WindowHelper", win_helper)

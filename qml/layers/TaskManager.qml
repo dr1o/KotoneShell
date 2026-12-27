@@ -17,7 +17,7 @@ Window {
     property bool allowAutoClose: false
     property int selectedIdx: 0
 
-    readonly property var procList: TaskManager.processes
+    readonly property var procList: TaskManagerBackend.processes
     readonly property var curProc: (procList && procList.length > selectedIdx) ? procList[selectedIdx] : null
 
     signal closedCompletely()
@@ -51,10 +51,10 @@ Window {
 
     function cycleSort(delta) {
         var modes = ["ram", "cpu", "name"];
-        var idx = modes.indexOf(TaskManager.sortMode);
+        var idx = modes.indexOf(TaskManagerBackend.sortMode);
         if (idx < 0) idx = 0;
         Sfx.play("toggle");
-        TaskManager.setSortMode(modes[(idx + delta + modes.length) % modes.length]);
+        TaskManagerBackend.setSortMode(modes[(idx + delta + modes.length) % modes.length]);
         selectedIdx = 0;
         procFlick.contentY = 0;
     }
@@ -69,7 +69,7 @@ Window {
         allowAutoClose = false;
         selectedIdx = 0;
         filterInput.text = "";
-        TaskManager.setFilterText("");
+        TaskManagerBackend.setFilterText("");
         procFlick.contentY = 0;
         panelWrap.slideX = -52;
         panelWrap.opacity = 0.0;
@@ -77,7 +77,7 @@ Window {
         win.show();
         win.raise();
         Sfx.play("config_open");
-        TaskManager.setActive(true);
+        TaskManagerBackend.setActive(true);
         openAnim.restart();
         focusTimer.restart();
         graceTimer.restart();
@@ -87,7 +87,7 @@ Window {
         if (isOpen) openNow();
         else {
             allowAutoClose = false;
-            TaskManager.setActive(false);
+            TaskManagerBackend.setActive(false);
             closeAnim.restart();
         }
     }
@@ -212,9 +212,9 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
-                SortPill { label: "RAM"; active: TaskManager.sortMode === "ram"; onClicked: { Sfx.play("toggle"); TaskManager.setSortMode("ram"); win.selectedIdx = 0; } }
-                SortPill { label: "CPU"; active: TaskManager.sortMode === "cpu"; onClicked: { Sfx.play("toggle"); TaskManager.setSortMode("cpu"); win.selectedIdx = 0; } }
-                SortPill { label: "NAME"; active: TaskManager.sortMode === "name"; onClicked: { Sfx.play("toggle"); TaskManager.setSortMode("name"); win.selectedIdx = 0; } }
+                SortPill { label: "RAM"; active: TaskManagerBackend.sortMode === "ram"; onClicked: { Sfx.play("toggle"); TaskManagerBackend.setSortMode("ram"); win.selectedIdx = 0; } }
+                SortPill { label: "CPU"; active: TaskManagerBackend.sortMode === "cpu"; onClicked: { Sfx.play("toggle"); TaskManagerBackend.setSortMode("cpu"); win.selectedIdx = 0; } }
+                SortPill { label: "NAME"; active: TaskManagerBackend.sortMode === "name"; onClicked: { Sfx.play("toggle"); TaskManagerBackend.setSortMode("name"); win.selectedIdx = 0; } }
             }
 
             // Sharp Skewed Filter Bar
@@ -243,7 +243,7 @@ Window {
                     color: "#FFFFFF"
                     selectionColor: win.accentPink
                     onTextChanged: {
-                        TaskManager.setFilterText(text);
+                        TaskManagerBackend.setFilterText(text);
                         win.selectedIdx = 0;
                         procFlick.contentY = 0;
                     }
@@ -402,8 +402,8 @@ Window {
             VitalGauge {
                 width: parent.width
                 title: "CPU UTILIZATION"
-                valueText: TaskManager.cpuPercent + "%"
-                fillPct: TaskManager.cpuPercent / 100.0
+                valueText: TaskManagerBackend.cpuPercent + "%"
+                fillPct: TaskManagerBackend.cpuPercent / 100.0
                 barColor: win.activeCyan
                 trackColor: "#0F56A8"
             }
@@ -411,19 +411,19 @@ Window {
             VitalGauge {
                 width: parent.width
                 title: "MEMORY (RAM)"
-                valueText: TaskManager.ramPercent + "%  ·  " + TaskManager.ramText
-                fillPct: TaskManager.ramPercent / 100.0
+                valueText: TaskManagerBackend.ramPercent + "%  ·  " + TaskManagerBackend.ramText
+                fillPct: TaskManagerBackend.ramPercent / 100.0
                 barColor: win.spYellow
                 trackColor: "#7C5F10"
             }
 
             VitalGauge {
-                visible: TaskManager.hasGpu
+                visible: TaskManagerBackend.hasGpu
                 width: parent.width
-                title: TaskManager.gpuName.toUpperCase() + "  ·  " + TaskManager.gpuTemp + "°C"
-                valueText: TaskManager.gpuUtil + "%  ·  " + TaskManager.gpuVramText
-                fillPct: Math.min(1.0, Math.max(TaskManager.gpuUtil / 100.0, TaskManager.gpuTemp / 100.0))
-                barColor: TaskManager.gpuTemp >= 82 ? "#FF2052" : win.accentPink
+                title: TaskManagerBackend.gpuName.toUpperCase() + "  ·  " + TaskManagerBackend.gpuTemp + "°C"
+                valueText: TaskManagerBackend.gpuUtil + "%  ·  " + TaskManagerBackend.gpuVramText
+                fillPct: Math.min(1.0, Math.max(TaskManagerBackend.gpuUtil / 100.0, TaskManagerBackend.gpuTemp / 100.0))
+                barColor: TaskManagerBackend.gpuTemp >= 82 ? "#FF2052" : win.accentPink
                 trackColor: "#3D1226"
             }
 
@@ -458,9 +458,9 @@ Window {
                     Text {
                         width: parent.width
                         elide: Text.ElideMiddle
-                        text: TaskManager.statusMsg !== ""
-                            ? TaskManager.statusMsg
-                            : (win.curProc && win.curProc.exePath !== "" ? win.curProc.exePath : ("Active processes: " + TaskManager.processCount + "  ·  Uptime " + TaskManager.uptimeText))
+                        text: TaskManagerBackend.statusMsg !== ""
+                            ? TaskManagerBackend.statusMsg
+                            : (win.curProc && win.curProc.exePath !== "" ? win.curProc.exePath : ("Active processes: " + TaskManagerBackend.processCount + "  ·  Uptime " + TaskManagerBackend.uptimeText))
                         font.family: Dat.Colors.fontDialogue
                         font.pixelSize: 14
                         renderType: Text.NativeRendering
@@ -484,7 +484,7 @@ Window {
                     onTriggered: {
                         if (win.curProc) {
                             Sfx.play("error");
-                            TaskManager.endTask(win.curProc.pid);
+                            TaskManagerBackend.endTask(win.curProc.pid);
                         }
                     }
                 }
@@ -497,7 +497,7 @@ Window {
                     onTriggered: {
                         if (win.curProc) {
                             Sfx.play("confirm_1");
-                            TaskManager.openFileLocation(win.curProc.exePath);
+                            TaskManagerBackend.openFileLocation(win.curProc.exePath);
                         }
                     }
                 }
@@ -509,7 +509,7 @@ Window {
                     danger: false
                     onTriggered: {
                         Sfx.play("toggle");
-                        TaskManager.restartExplorer();
+                        TaskManagerBackend.restartExplorer();
                     }
                 }
 
@@ -520,7 +520,7 @@ Window {
                     danger: false
                     onTriggered: {
                         Sfx.play("toggle");
-                        TaskManager.refresh();
+                        TaskManagerBackend.refresh();
                     }
                 }
             }
@@ -566,11 +566,11 @@ Window {
                     Text {
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        text: TaskManager.gpuTemp >= 82
-                            ? ("Whoa! GPU is running hot at " + TaskManager.gpuTemp + "°C — watch those thermals!")
-                            : (TaskManager.ramPercent >= 85
+                        text: TaskManagerBackend.gpuTemp >= 82
+                            ? ("Whoa! GPU is running hot at " + TaskManagerBackend.gpuTemp + "°C — watch those thermals!")
+                            : (TaskManagerBackend.ramPercent >= 85
                                 ? "Memory usage is getting pretty high! Want to clear out heavy apps?"
-                                : ("All systems scanned! " + TaskManager.processCount + " processes active, uptime " + TaskManager.uptimeText + "."))
+                                : ("All systems scanned! " + TaskManagerBackend.processCount + " processes active, uptime " + TaskManagerBackend.uptimeText + "."))
                         font.family: Dat.Colors.fontDialogue
                         font.pixelSize: 16
                         renderType: Text.NativeRendering
@@ -747,12 +747,12 @@ Window {
                 event.accepted = true;
             } else if (event.key === Qt.Key_R) {
                 Sfx.play("toggle");
-                TaskManager.refresh();
+                TaskManagerBackend.refresh();
                 event.accepted = true;
             } else if (event.key === Qt.Key_Delete) {
                 if (win.curProc) {
                     Sfx.play("error");
-                    TaskManager.endTask(win.curProc.pid);
+                    TaskManagerBackend.endTask(win.curProc.pid);
                 }
                 event.accepted = true;
             }
