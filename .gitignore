@@ -1,0 +1,22 @@
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local runtime state & logs
+kotone_shell.log
+settings.json
+calendar_notes.json
+
+# Copyrighted game rips, extracted audio/fonts/sprites & local reference media
+# (Users supply their own legally owned Persona 3 Reload + FeMC Reloaded assets)
+assets/
+ref/
+
+# Third-party binary tools (e.g., FModel, vgmstream)
+tools/FModel/
+tools/*.exe
+tools/*.dll
+*.zip
+*.7z
