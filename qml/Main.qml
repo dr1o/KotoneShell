@@ -22,6 +22,8 @@ QtObject {
     property bool _audioKeepAlive: false
     property bool _networkKeepAlive: false
     property bool _mailKeepAlive: false
+    property bool _taskManagerKeepAlive: false
+    property bool _calloutKeepAlive: false
     property bool _snipKeepAlive: false
     property bool _clockKeepAlive: false
     property bool _batteryKeepAlive: false
@@ -100,6 +102,18 @@ QtObject {
                 shellRoot._snipKeepAlive = true;
                 if (snipLoader.item) snipLoader.item.openNow();
             }
+        }
+
+        function onTaskManagerOpenChanged() {
+            if (Shell.taskManagerOpen) {
+                shellRoot._taskManagerKeepAlive = true;
+                if (taskManagerLoader.item) taskManagerLoader.item.openNow();
+            }
+        }
+
+        function onCalloutTriggered() {
+            shellRoot._calloutKeepAlive = true;
+            if (calloutLoader.item) calloutLoader.item.showCallout();
         }
     }
 
@@ -295,6 +309,51 @@ QtObject {
                     }
                 });
             }
+        }
+    }
+
+    // 4d. Fuuka's System Analysis Task Manager (Alt+X, Tier 2 On-Demand, 0 MB idle!)
+    property Loader taskManagerLoader: Loader {
+        id: taskManagerLoader
+        active: Shell.taskManagerOpen || shellRoot._taskManagerKeepAlive
+        source: "./layers/TaskManager.qml"
+        onLoaded: {
+            if (Shell.taskManagerOpen && item) item.openNow();
+        }
+    }
+    property Connections _tmUnloadConn: Connections {
+        target: taskManagerLoader.item
+        ignoreUnknownSignals: true
+        function onClosedCompletely() {
+            if (!Shell.taskManagerOpen) {
+                Qt.callLater(function() {
+                    if (!Shell.taskManagerOpen) {
+                        shellRoot._taskManagerKeepAlive = false;
+                        shellRoot._reclaimTimer.restart();
+                        Shell.onModalClosedCompletely();
+                    }
+                });
+            }
+        }
+    }
+
+    // 4e. Fuuka Live Navigator Callouts (Tier 2 On-Demand, 0 MB idle!)
+    property Loader calloutLoader: Loader {
+        id: calloutLoader
+        active: shellRoot._calloutKeepAlive
+        source: "./layers/FuukaCallout.qml"
+        onLoaded: {
+            if (shellRoot._calloutKeepAlive && item) item.showCallout();
+        }
+    }
+    property Connections _calloutUnloadConn: Connections {
+        target: calloutLoader.item
+        ignoreUnknownSignals: true
+        function onClosedCompletely() {
+            Qt.callLater(function() {
+                shellRoot._calloutKeepAlive = false;
+                shellRoot._reclaimTimer.restart();
+            });
         }
     }
 

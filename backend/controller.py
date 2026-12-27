@@ -25,7 +25,10 @@ class ShellController(QObject):
     audioDisplayOpenChanged = Signal()
     networkPanelOpenChanged = Signal()
     mailOverlayOpenChanged = Signal()
+    taskManagerOpenChanged = Signal()
     snipOpenChanged = Signal()
+    fuukaCalloutsChanged = Signal()
+    calloutTriggered = Signal()
     clockPeekOpenChanged = Signal()
     mediaPeekOpenChanged = Signal()
     mediaBladeHoveredChanged = Signal()
@@ -59,7 +62,14 @@ class ShellController(QObject):
         self._audio_display_open = False
         self._network_panel_open = False
         self._mail_overlay_open = False
+        self._task_manager_open = False
         self._snip_open = False
+        self._fuuka_callouts = bool(cfg.get("fuukaCallouts", True))
+        self._callout_title = "FUUKA · NAVIGATOR"
+        self._callout_message = ""
+        self._callout_level = "normal"
+        self._warned_bat_20 = False
+        self._warned_bat_10 = False
         self._clock_peek_open = False
         self._media_peek_open = False
         self._media_blade_hovered = False
@@ -96,6 +106,38 @@ class ShellController(QObject):
     def _evaluate_schedule(self) -> None:
         if self._theme_mode == "schedule":
             self.darkHourMode = self._compute_dark_hour()
+        self._check_battery_warnings()
+
+    def _check_battery_warnings(self) -> None:
+        if not self._fuuka_callouts:
+            return
+        try:
+            import psutil
+            b = psutil.sensors_battery()
+            if b is None:
+                return
+            pct = int(round(b.percent))
+            if b.power_plugged:
+                self._warned_bat_20 = False
+                self._warned_bat_10 = False
+                return
+            if pct <= 10 and not self._warned_bat_10:
+                self._warned_bat_10 = True
+                self._warned_bat_20 = True
+                self.triggerFuukaCallout(
+                    "CRITICAL · BATTERY",
+                    f"Careful, Kotone! Power is critical at {pct}%! Let's plug in right now!",
+                    "critical",
+                )
+            elif pct <= 20 and not self._warned_bat_20:
+                self._warned_bat_20 = True
+                self.triggerFuukaCallout(
+                    "ALERT · LOW BATTERY",
+                    f"Kotone! Your battery is down to {pct}% — better find an outlet soon!",
+                    "warn",
+                )
+        except Exception:
+            pass
 
     def _close_all_modals(self, except_name: str = "") -> None:
         if except_name != "searchapp" and self._search_app_open:
@@ -119,6 +161,9 @@ class ShellController(QObject):
         if except_name != "mail" and self._mail_overlay_open:
             self._mail_overlay_open = False
             self.mailOverlayOpenChanged.emit()
+        if except_name != "taskmanager" and self._task_manager_open:
+            self._task_manager_open = False
+            self.taskManagerOpenChanged.emit()
         if except_name != "snip" and self._snip_open:
             self._snip_open = False
             self.snipOpenChanged.emit()
@@ -699,6 +744,78 @@ class ShellController(QObject):
         if not self._mail_overlay_open:
             self._return_to_dialogue = False
         self.mailOverlayOpen = not self._mail_overlay_open
+
+    @Property(bool, notify=fuukaCalloutsChanged)
+    def fuukaCalloutsEnabled(self) -> bool:
+        return self._fuuka_callouts
+
+    @Slot(bool)
+    def setFuukaCalloutsEnabled(self, enabled: bool) -> None:
+        val = bool(enabled)
+        if self._fuuka_callouts != val:
+            self._fuuka_callouts = val
+            save_settings(
+                self._theme_mode,
+                self._dark_hour_start,
+                self._dark_hour_end,
+                fuuka_callouts=self._fuuka_callouts,
+            )
+            self.fuukaCalloutsChanged.emit()
+
+    @Property(str, notify=calloutTriggered)
+    def calloutTitle(self) -> str:
+        return self._callout_title
+
+    @Property(str, notify=calloutTriggered)
+    def calloutMessage(self) -> str:
+        return self._callout_message
+
+    @Property(str, notify=calloutTriggered)
+    def calloutLevel(self) -> str:
+        return self._callout_level
+
+    @Slot(str, str, str)
+    def triggerFuukaCallout(self, title: str, message: str, level: str = "normal") -> None:
+        if not self._fuuka_callouts and level != "critical":
+            return
+        self._callout_title = title
+        self._callout_message = message
+        self._callout_level = level
+        self.calloutTriggered.emit()
+
+    @Property(bool, notify=taskManagerOpenChanged)
+    def taskManagerOpen(self) -> bool:
+        return self._task_manager_open
+
+    @taskManagerOpen.setter
+    def taskManagerOpen(self, value: bool) -> None:
+        val = bool(value)
+        if val:
+            self._close_all_modals(except_name="taskmanager")
+        if self._task_manager_open != val:
+            self._task_manager_open = val
+            self.taskManagerOpenChanged.emit()
+
+    @Slot()
+    def openTaskManager(self) -> None:
+        self._return_to_dialogue = False
+        self.taskManagerOpen = True
+
+    @Slot()
+    def openTaskManagerFromDialogue(self) -> None:
+        self._return_to_dialogue = True
+        self._set_dialogue_sub_mode("")
+        self.taskManagerOpen = True
+
+    @Slot()
+    def closeTaskManager(self) -> None:
+        self.taskManagerOpen = False
+
+    @Slot()
+    def toggleTaskManager(self) -> None:
+        if not self._task_manager_open:
+            self._return_to_dialogue = False
+        self.taskManagerOpen = not self._task_manager_open
 
     @Property(bool, notify=snipOpenChanged)
     def snipOpen(self) -> bool:

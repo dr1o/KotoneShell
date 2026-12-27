@@ -84,6 +84,7 @@ class HardwareControlBackend(QObject):
     refreshRateChanged = Signal()
     autoHzChanged = Signal()
     powerModeChanged = Signal()
+    powerEventNotice = Signal(str, str, str)
 
     def __init__(self, app=None) -> None:
         super().__init__()
@@ -243,6 +244,20 @@ class HardwareControlBackend(QObject):
         self._last_plugged = plugged
         if self._auto_hz:
             self._apply_auto_hz_for_power()
+        if plugged:
+            msg = (
+                f"Power link restored! Switching back to {self._refresh_rate} Hz!"
+                if self._auto_hz
+                else "Power link restored! AC power is active."
+            )
+            self.powerEventNotice.emit("FUUKA · POWER", msg, "normal")
+        else:
+            msg = (
+                f"Running on battery — dropping to {self._refresh_rate} Hz to save power!"
+                if self._auto_hz
+                else "Switched to battery power! I'll keep an eye on your charge."
+            )
+            self.powerEventNotice.emit("FUUKA · BATTERY", msg, "normal")
 
     def _apply_auto_hz_for_power(self) -> None:
         if len(self._available_rates) <= 1:

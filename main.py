@@ -46,6 +46,7 @@ from backend.notifications import NotificationsBackend
 from backend.osd_monitor import OsdMonitor
 from backend.sfx import SfxBackend
 from backend.snipper import SnipBackend, SnipImageProvider
+from backend.task_manager import TaskManagerBackend
 from backend.taskbar import TaskbarManager
 from backend.universal_search import UniversalSearch
 from backend.walkman_device import WalkmanDeviceBackend
@@ -149,6 +150,7 @@ def main() -> int:
     network_backend = NetworkBackend()
     notifications_backend = NotificationsBackend()
     snip_backend = SnipBackend(snip_provider)
+    task_manager = TaskManagerBackend()
     sfx_backend = SfxBackend(controller.sfxEnabled)
     win_helper = WindowHelper()
     osd_monitor = OsdMonitor()
@@ -216,6 +218,7 @@ def main() -> int:
     ctx.setContextProperty("NetworkBackend", network_backend)
     ctx.setContextProperty("Notifications", notifications_backend)
     ctx.setContextProperty("SnipBackend", snip_backend)
+    ctx.setContextProperty("TaskManager", task_manager)
     ctx.setContextProperty("HardwareControl", hardware_control)
     ctx.setContextProperty("Sfx", sfx_backend)
     ctx.setContextProperty("WindowHelper", win_helper)
@@ -261,6 +264,7 @@ def main() -> int:
             "mail": hotkeys.register_combo("toggle_mail", hk.get("mail", "Alt+N")),
             "snip": hotkeys.register_combo("open_snip", hk.get("snip", "Alt+S")),
             "snip_prtsc": hotkeys.register("open_snip_prtsc", 0, 0x2C),
+            "taskman": hotkeys.register_combo("toggle_taskman", hk.get("taskman", "Alt+X")),
         }
         log.info(
             "Hotkeys registered: dialogue(%s)=%s, search(%s)=%s, calendar(%s)=%s, clock(%s)=%s, media(%s)=%s",
@@ -296,6 +300,8 @@ def main() -> int:
             controller.toggleMailOverlay()
         elif name in ("open_snip", "open_snip_prtsc"):
             _trigger_snip()
+        elif name == "toggle_taskman":
+            controller.toggleTaskManager()
 
     hotkeys.triggered.connect(_on_hotkey)
 
@@ -339,6 +345,10 @@ def main() -> int:
     act_snip = QAction("P3R Kotone Snip  (Alt+S / PrtSc)", menu)
     act_snip.triggered.connect(_trigger_snip)
     menu.addAction(act_snip)
+
+    act_tm = QAction("Fuuka System Analysis  (Alt+X)", menu)
+    act_tm.triggered.connect(controller.toggleTaskManager)
+    menu.addAction(act_tm)
 
     menu.addSeparator()
     act_winkey = QAction("Replace Windows Key", menu)
@@ -449,6 +459,26 @@ def main() -> int:
 
     if "--open" in sys.argv:
         QTimer.singleShot(250, controller.openDialogueHub)
+
+    # Wire event-driven Fuuka Live Navigator Callouts (0% idle CPU, silenced during fullscreen games!)
+    def _safe_callout(title: str, msg: str, level: str = "normal") -> None:
+        if level != "critical" and hardware_control.isFullscreenGameActive():
+            return
+        controller.triggerFuukaCallout(title, msg, level)
+
+    hardware_control.powerEventNotice.connect(_safe_callout)
+    snip_backend.snipSaved.connect(
+        lambda _p: _safe_callout("FUUKA · CAPTURE", "Got it! Screenshot copied to clipboard and saved!", "normal")
+    )
+    _walkman_prev = {"connected": walkman_device.connected}
+
+    def _on_walkman_callout() -> None:
+        now_c = walkman_device.connected
+        if now_c and not _walkman_prev["connected"]:
+            _safe_callout("FUUKA · WALKMAN", "Oh! Your Sony Walkman is connected — ready to transfer tracks!", "normal")
+        _walkman_prev["connected"] = now_c
+
+    walkman_device.deviceChanged.connect(_on_walkman_callout)
 
     QTimer.singleShot(1500, mem_helper.reclaimIdleMemory)
 

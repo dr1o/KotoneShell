@@ -51,6 +51,15 @@ Window {
             ])
         },
         {
+            id: "taskman",
+            label: "System Analysis",
+            prompt: win.pickLine([
+                "Running a deep scan on CPU, RAM, and your RTX 4050! Want to inspect running processes?",
+                "Let's check what's using your system resources — I've got full telemetry ready!",
+                "Opening System Analysis! Tell me if any rogue process needs to be shut down."
+            ])
+        },
+        {
             id: "network",
             label: "Network & Bluetooth",
             prompt: win.pickLine([
@@ -174,6 +183,8 @@ Window {
                 Shell.openSearchFromDialogue("");
             } else if (item.id === "audio") {
                 Shell.openAudioDisplayFromDialogue();
+            } else if (item.id === "taskman") {
+                Shell.openTaskManagerFromDialogue();
             } else if (item.id === "network") {
                 Shell.openNetworkFromDialogue();
             } else if (item.id === "mail") {

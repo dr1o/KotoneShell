@@ -27,10 +27,25 @@ Window {
     property var inputDevices: []
     property var appSessions: []
 
+    property int activeTab: 0 // 0=Audio & Mixer, 1=Display & MSI, 2=Shell & Keys, 3=Windows Links
     property int activeRow: 0
     property int lastCycleDir: 1
     property string recordingAction: ""
     property string statusHint: ""
+
+    readonly property var tabNames: ["AUDIO & MIXER", "DISPLAY & MSI", "SHELL & KEYS", "WINDOWS LINKS"]
+
+    function switchTab(idx) {
+        var next = (idx + tabNames.length) % tabNames.length;
+        if (next === activeTab) return;
+        Sfx.play("toggle");
+        activeTab = next;
+        activeRow = 0;
+        recordingAction = "";
+        statusHint = "";
+        listFlick.contentY = 0;
+        tabSlideAnim.restart();
+    }
 
     signal closedCompletely()
 
@@ -45,46 +60,66 @@ Window {
     readonly property color inkBlack: "#11040B"
 
     readonly property var settingRows: {
-        var rows = [
-            { id: "volume",     label: "Master Volume",         kind: "slider", info: "Adjust system master speaker and headphone volume." },
-            { id: "mute",       label: "Mute Audio",            kind: "toggle", info: "Silence or restore all system audio output immediately." }
-        ];
-        if (win.appSessions && win.appSessions.length > 0) {
-            for (var i = 0; i < win.appSessions.length; i++) {
-                var s = win.appSessions[i];
-                rows.push({
-                    id: "app_vol",
-                    pid: s.pid,
-                    appIdx: i,
-                    label: (s.muted ? "🔇 " : "") + "Mixer · " + s.name,
-                    kind: "slider",
-                    info: "Per-app volume for " + s.name + " (" + s.volume + "%). Use Left/Right or drag; press Enter to mute."
-                });
+        if (win.activeTab === 0) {
+            var rows = [
+                { id: "volume", label: "Master Volume", kind: "slider", info: "Adjust system master speaker and headphone volume." },
+                { id: "mute",   label: "Mute Audio",    kind: "toggle", info: "Silence or restore all system audio output immediately." }
+            ];
+            if (win.appSessions && win.appSessions.length > 0) {
+                for (var i = 0; i < win.appSessions.length; i++) {
+                    var s = win.appSessions[i];
+                    rows.push({
+                        id: "app_vol",
+                        pid: s.pid,
+                        appIdx: i,
+                        label: (s.muted ? "🔇 " : "") + "Mixer · " + s.name,
+                        kind: "slider",
+                        info: "Per-app volume for " + s.name + " (" + s.volume + "%). Left/Right or drag; Enter mutes."
+                    });
+                }
             }
+            rows.push(
+                { id: "output", label: "Audio Output",     kind: "cycle",  info: "Switch the default Windows playback speaker or headphones." },
+                { id: "input",  label: "Audio Input",      kind: "cycle",  info: "Switch the default Windows microphone input device." },
+                { id: "sfx",    label: "UI Sound Effects", kind: "toggle", info: "Play official Persona 3 Reload UI clicks, confirms, and slash sounds." }
+            );
+            return rows;
         }
-        rows.push(
-            { id: "brightness", label: "Display Brightness",    kind: "slider", info: "Adjust built-in laptop display backlight brightness." },
-            { id: "hz",         label: "Refresh Rate",          kind: "cycle",  info: "Switch laptop panel refresh rate (144 Hz smooth gaming / 60 Hz battery saver)." },
-            { id: "autohz",     label: "Auto-Hz on Battery",    kind: "toggle", info: "Automatically drop to 60 Hz when unplugged and restore 144 Hz on AC power." },
-            { id: "powermode",  label: "Power Mode",            kind: "cycle",  info: "Switch Windows 11 performance overlay (Power Saver / Balanced / Best Performance)." },
-            { id: "output",     label: "Audio Output",          kind: "cycle",  info: "Switch the default Windows playback speaker or headphones." },
-            { id: "input",      label: "Audio Input",           kind: "cycle",  info: "Switch the default Windows microphone input device." },
-            { id: "theme",      label: "Theme Mode",            kind: "cycle",  info: "Choose Scheduled Dark Hour, always Kotone Pink, or always Dark Hour." },
-            { id: "dh_start",   label: "Dark Hour Start",       kind: "cycle",  info: "Hour when Dark Hour Emerald automatically activates (Scheduled mode)." },
-            { id: "dh_end",     label: "Dark Hour End",         kind: "cycle",  info: "Hour when Kotone Pink automatically returns (Scheduled mode)." },
-            { id: "winkey",     label: "Replace Windows Key",   kind: "toggle", info: "Tap solo Windows key to summon Kotone instead of the Start Menu." },
-            { id: "alttab",     label: "P3R Alt+Tab Switcher",  kind: "toggle", info: "Use the FeMC Shop-style Alt+Tab window switcher across Windows." },
-            { id: "taskbar",    label: "Hide Windows Taskbar",  kind: "toggle", info: "Hide the native Windows taskbar completely (auto-restores if you quit)." },
-            { id: "sfx",        label: "UI Sound Effects",      kind: "toggle", info: "Play official Persona 3 Reload UI clicks, confirms, and slash sounds." },
-            { id: "wipespeed",  label: "Diagonal Slash Speed",  kind: "slider", info: "Duration of the P5X diagonal slash wipe (lower = faster, higher = slower)." },
-            { id: "kb_dialogue",label: "Kotone Hub Keybind",    kind: "keybind", action: "dialogue", info: "Click and press a modifier + key to summon Kotone's Hub." },
-            { id: "kb_search",  label: "Universal Search Key",  kind: "keybind", action: "search",   info: "Click and press a modifier + key to open Universal Search." },
-            { id: "kb_calendar",label: "Calendar Keybind",      kind: "keybind", action: "calendar", info: "Click and press a modifier + key to open the P3R Calendar." },
-            { id: "kb_clock",   label: "Clock Quick-Peek Key",  kind: "keybind", action: "clock",    info: "Click and press a modifier + key for the 4s click-through Clock HUD." },
-            { id: "kb_media",   label: "Media Blade Keybind",   kind: "keybind", action: "media",    info: "Click and press a modifier + key to summon the standalone Media Blade." },
-            { id: "kb_reset",   label: "Default Keybinds",      kind: "action",  info: "Restore all global keybinds back to Alt+Q / Space / C / T / M." }
-        );
-        return rows;
+        if (win.activeTab === 1) {
+            return [
+                { id: "brightness", label: "Display Brightness", kind: "slider", info: "Adjust built-in laptop display backlight brightness." },
+                { id: "hz",         label: "Refresh Rate",       kind: "cycle",  info: "Switch laptop panel refresh rate (144 Hz smooth gaming / 60 Hz battery saver)." },
+                { id: "autohz",     label: "Auto-Hz on Battery", kind: "toggle", info: "Automatically drop to 60 Hz when unplugged and restore 144 Hz on AC power." },
+                { id: "powermode",  label: "Power Mode",         kind: "cycle",  info: "Switch Windows 11 performance overlay (Power Saver / Balanced / Best Performance)." },
+                { id: "theme",      label: "Theme Mode",         kind: "cycle",  info: "Choose Scheduled Dark Hour, always Kotone Pink, or always Dark Hour." },
+                { id: "dh_start",   label: "Dark Hour Start",    kind: "cycle",  info: "Hour when Dark Hour Emerald automatically activates (Scheduled mode)." },
+                { id: "dh_end",     label: "Dark Hour End",      kind: "cycle",  info: "Hour when Kotone Pink automatically returns (Scheduled mode)." }
+            ];
+        }
+        if (win.activeTab === 2) {
+            return [
+                { id: "taskbar",     label: "Hide Windows Taskbar",  kind: "toggle",  info: "Hide the native Windows taskbar completely (auto-restores if you quit)." },
+                { id: "winkey",      label: "Replace Windows Key",   kind: "toggle",  info: "Tap solo Windows key to summon Kotone instead of the Start Menu." },
+                { id: "alttab",      label: "P3R Alt+Tab Switcher",  kind: "toggle",  info: "Use the FeMC Shop-style Alt+Tab window switcher across Windows." },
+                { id: "callouts",    label: "Fuuka Live Callouts",   kind: "toggle",  info: "Show Fuuka SEES Navigator pop-ins for low battery, power, snips, & Walkman." },
+                { id: "wipespeed",   label: "Diagonal Slash Speed",  kind: "slider",  info: "Duration of the P5X diagonal slash wipe (lower = faster, higher = slower)." },
+                { id: "kb_dialogue", label: "Kotone Hub Keybind",    kind: "keybind", action: "dialogue", info: "Click and press a modifier + key to summon Kotone's Hub." },
+                { id: "kb_search",   label: "Universal Search Key",  kind: "keybind", action: "search",   info: "Click and press a modifier + key to open Universal Search." },
+                { id: "kb_calendar", label: "Calendar Keybind",      kind: "keybind", action: "calendar", info: "Click and press a modifier + key to open the P3R Calendar." },
+                { id: "kb_clock",    label: "Clock Quick-Peek Key",  kind: "keybind", action: "clock",    info: "Click and press a modifier + key for the 4s click-through Clock HUD." },
+                { id: "kb_media",    label: "Media Blade Keybind",   kind: "keybind", action: "media",    info: "Click and press a modifier + key to summon the standalone Media Blade." },
+                { id: "kb_reset",    label: "Default Keybinds",      kind: "action",  info: "Restore all global keybinds back to Alt+Q / Space / C / T / M." }
+            ];
+        }
+        return [
+            { id: "uri_update",  label: "Windows Update",      kind: "action", uri: "ms-settings:windowsupdate",   info: "Open native Windows Update settings." },
+            { id: "uri_apps",    label: "Installed Apps",      kind: "action", uri: "ms-settings:appsfeatures",    info: "Manage or uninstall installed Windows applications." },
+            { id: "uri_storage", label: "Storage & Disk",      kind: "action", uri: "ms-settings:storagesense",    info: "Inspect disk usage and Storage Sense." },
+            { id: "uri_default", label: "Default Apps",        kind: "action", uri: "ms-settings:defaultapps",     info: "Configure default browser, media, and file associations." },
+            { id: "uri_bt",      label: "Bluetooth & Devices", kind: "action", uri: "ms-settings:bluetooth",       info: "Pair new Bluetooth mice, headsets, or controllers." },
+            { id: "uri_display", label: "Display & Scaling",   kind: "action", uri: "ms-settings:display",         info: "Configure multi-monitor arrangement and DPI scaling." },
+            { id: "uri_about",   label: "System & About PC",   kind: "action", uri: "ms-settings:about",           info: "View MSI Thin 15 specs, Windows build, and device name." }
+        ];
     }
 
     readonly property string activeInfoText: {
@@ -197,6 +232,9 @@ Window {
         } else if (r.id === "taskbar") {
             Sfx.play("toggle");
             Shell.setHideTaskbarEnabled(!Shell.hideTaskbarEnabled);
+        } else if (r.id === "callouts") {
+            Sfx.play("toggle");
+            Shell.setFuukaCalloutsEnabled(!Shell.fuukaCalloutsEnabled);
         } else if (r.id === "sfx") {
             Shell.setSfxEnabled(!Shell.sfxEnabled);
             Sfx.play("toggle");
@@ -406,13 +444,89 @@ Window {
             }
         }
 
+        // 3b. Skewed P3R Category Tabs ([Q] ... [E])
+        Row {
+            x: Math.round(win.width * 0.08)
+            y: 78
+            spacing: 10
+            z: 5
+
+            Text {
+                text: "[Q]"
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 12
+                font.weight: Font.Black
+                color: win.labelCream
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Repeater {
+                model: win.tabNames
+                delegate: Item {
+                    required property string modelData
+                    required property int index
+                    width: Math.max(122, tabLbl.implicitWidth + 28)
+                    height: 30
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: win.activeTab === index ? "#FFFFFF" : win.pillDark
+                        border.color: win.activeTab === index ? win.activeCyan : "transparent"
+                        border.width: 2
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                    }
+
+                    Text {
+                        id: tabLbl
+                        anchors.centerIn: parent
+                        text: modelData
+                        font.family: Dat.Colors.fontUI
+                        font.pixelSize: 12
+                        font.weight: Font.Black
+                        font.italic: true
+                        color: win.activeTab === index ? win.inkBlack : "#FFFFFF"
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: win.switchTab(index)
+                    }
+                }
+            }
+
+            Text {
+                text: "[E]"
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 12
+                font.weight: Font.Black
+                color: win.labelCream
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
         // 4. Scrollable Settings List with Full-Width Cyan-Topped White Active Bar!
         Flickable {
             id: listFlick
             x: 0
-            y: 106
+            y: 124
             width: Math.round(win.width * 0.72)
-            height: win.height - 236
+            height: win.height - 252
+            property real tabSlideX: 0
+            transform: Translate { x: listFlick.tabSlideX }
+
+            ParallelAnimation {
+                id: tabSlideAnim
+                NumberAnimation { target: listFlick; property: "tabSlideX"; from: -28; to: 0; duration: 170; easing.type: Easing.OutExpo }
+                NumberAnimation { target: listFlick; property: "opacity"; from: 0.3; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
+            }
+
+            WheelHandler {
+                onWheel: event => {
+                    var maxY = Math.max(0, listFlick.contentHeight - listFlick.height);
+                    listFlick.contentY = Math.max(0, Math.min(maxY, listFlick.contentY - event.angleDelta.y * 0.75));
+                }
+            }
             contentWidth: width
             contentHeight: rowsCol.implicitHeight + 24
             clip: true
@@ -615,6 +729,7 @@ Window {
                                     if (rowItem.modelData.id === "winkey") return Shell.winKeyHookEnabled;
                                     if (rowItem.modelData.id === "alttab") return Shell.customAltTabEnabled;
                                     if (rowItem.modelData.id === "taskbar") return Shell.hideTaskbarEnabled;
+                                    if (rowItem.modelData.id === "callouts") return Shell.fuukaCalloutsEnabled;
                                     if (rowItem.modelData.id === "sfx") return Shell.sfxEnabled;
                                     return false;
                                 }
@@ -828,7 +943,7 @@ Window {
                                 }
                             }
 
-                            // E) ACTION PILL (Reset Defaults)
+                            // E) ACTION PILL (Windows Settings Deep-Link OR Reset Defaults)
                             Rectangle {
                                 visible: rowItem.modelData.kind === "action"
                                 anchors.fill: parent
@@ -838,12 +953,12 @@ Window {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "Restore Defaults"
+                                    text: rowItem.modelData.uri ? "Open Settings  →" : "Restore Defaults"
                                     font.family: Dat.Colors.fontUI
                                     font.pixelSize: 15
                                     font.weight: Font.Bold
                                     font.italic: true
-                                    color: win.sliderCoral
+                                    color: rowItem.modelData.uri ? "#FFFFFF" : win.sliderCoral
                                 }
 
                                 MouseArea {
@@ -852,8 +967,16 @@ Window {
                                     onClicked: {
                                         win.activeRow = rowItem.index;
                                         win.recordingAction = "";
-                                        Shell.resetHotkeys();
-                                        win.statusHint = "Keybinds restored to defaults!";
+                                        if (rowItem.modelData.uri) {
+                                            Sfx.play("confirm_1");
+                                            Shell.closeAudioDisplay();
+                                            Shell.closeDialogueHub();
+                                            NetworkBackend.openWindowsSettings(rowItem.modelData.uri);
+                                        } else {
+                                            Sfx.play("confirm_2");
+                                            Shell.resetHotkeys();
+                                            win.statusHint = "Keybinds restored to defaults!";
+                                        }
                                     }
                                 }
                             }
@@ -1024,6 +1147,12 @@ Window {
             } else if (event.key === Qt.Key_Right || event.key === Qt.Key_D) {
                 win.adjustCurrentRow(1);
                 event.accepted = true;
+            } else if (event.key === Qt.Key_Q) {
+                win.switchTab(win.activeTab - 1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_E) {
+                win.switchTab(win.activeTab + 1);
+                event.accepted = true;
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 var r = win.settingRows[win.activeRow];
                 if (r.id === "app_vol") {
@@ -1035,8 +1164,15 @@ Window {
                     win.recordingAction = r.action;
                     win.statusHint = "Press a modifier + key (e.g. Alt+Q, Ctrl+Space, or F1-F12). Esc cancels.";
                 } else if (r.kind === "action") {
-                    Shell.resetHotkeys();
-                    win.statusHint = "Keybinds restored to defaults!";
+                    if (r.uri) {
+                        Sfx.play("confirm_1");
+                        Shell.closeAudioDisplay();
+                        Shell.closeDialogueHub();
+                        NetworkBackend.openWindowsSettings(r.uri);
+                    } else {
+                        Shell.resetHotkeys();
+                        win.statusHint = "Keybinds restored to defaults!";
+                    }
                 }
                 event.accepted = true;
             }
