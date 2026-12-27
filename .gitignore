@@ -8,6 +8,7 @@ __pycache__/
 kotone_shell.log
 settings.json
 calendar_notes.json
+memos.json
 
 # Copyrighted game rips, extracted audio/fonts/sprites & local reference media
 # (Users supply their own legally owned Persona 3 Reload + FeMC Reloaded assets)

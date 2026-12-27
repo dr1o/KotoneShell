@@ -26,6 +26,7 @@ class ShellController(QObject):
     networkPanelOpenChanged = Signal()
     mailOverlayOpenChanged = Signal()
     taskManagerOpenChanged = Signal()
+    clipboardOpenChanged = Signal()
     snipOpenChanged = Signal()
     fuukaCalloutsChanged = Signal()
     calloutTriggered = Signal()
@@ -63,6 +64,7 @@ class ShellController(QObject):
         self._network_panel_open = False
         self._mail_overlay_open = False
         self._task_manager_open = False
+        self._clipboard_open = False
         self._snip_open = False
         self._fuuka_callouts = bool(cfg.get("fuukaCallouts", True))
         self._callout_title = "FUUKA · NAVIGATOR"
@@ -294,6 +296,9 @@ class ShellController(QObject):
         if except_name != "taskmanager" and self._task_manager_open:
             self._task_manager_open = False
             self.taskManagerOpenChanged.emit()
+        if except_name != "clipboard" and self._clipboard_open:
+            self._clipboard_open = False
+            self.clipboardOpenChanged.emit()
         if except_name != "snip" and self._snip_open:
             self._snip_open = False
             self.snipOpenChanged.emit()
@@ -946,6 +951,29 @@ class ShellController(QObject):
         if not self._task_manager_open:
             self._return_to_dialogue = False
         self.taskManagerOpen = not self._task_manager_open
+
+    @Property(bool, notify=clipboardOpenChanged)
+    def clipboardOpen(self) -> bool:
+        return self._clipboard_open
+
+    @clipboardOpen.setter
+    def clipboardOpen(self, value: bool) -> None:
+        val = bool(value)
+        if val:
+            self._close_all_modals(except_name="clipboard")
+        if self._clipboard_open != val:
+            self._clipboard_open = val
+            self.clipboardOpenChanged.emit()
+
+    @Slot()
+    def closeClipboard(self) -> None:
+        self.clipboardOpen = False
+
+    @Slot()
+    def toggleClipboard(self) -> None:
+        if not self._clipboard_open:
+            self._return_to_dialogue = False
+        self.clipboardOpen = not self._clipboard_open
 
     @Property(bool, notify=snipOpenChanged)
     def snipOpen(self) -> bool:

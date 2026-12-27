@@ -160,6 +160,37 @@ class UniversalSearch(QObject):
                 "glyph": "\ue8ef",
             })
 
+        # 0. Instant Terminal / Run Command (`> ipconfig`, `> regedit`, `> ping 1.1.1.1`)
+        if q.startswith(">"):
+            cmd = q[1:].strip()
+            if cmd:
+                results.append({
+                    "id": f"term:{cmd}",
+                    "name": f"Run in Terminal: {cmd}",
+                    "subtitle": "Execute inside Windows Terminal (PowerShell, stays open)",
+                    "category": "CMD",
+                    "hasIcon": "",
+                    "glyph": "\ue756",
+                })
+                results.append({
+                    "id": f"run:{cmd}",
+                    "name": f"Run Directly: {cmd}",
+                    "subtitle": "Execute directly like Windows Run (Win+R)",
+                    "category": "RUN",
+                    "hasIcon": "",
+                    "glyph": "\ue768",
+                })
+                return results
+            results.append({
+                "id": "term:",
+                "name": "Open Windows Terminal",
+                "subtitle": "Type any command after > (e.g. > ipconfig, > regedit, > ping 1.1.1.1)",
+                "category": "CMD",
+                "hasIcon": "",
+                "glyph": "\ue756",
+            })
+            return results
+
         # 2. Direct URL detection
         if q and _URL_RE.match(q):
             url = q if q.lower().startswith(("http://", "https://")) else f"https://{q}"
@@ -320,6 +351,15 @@ class UniversalSearch(QObject):
                     subprocess.Popen(["explorer.exe", f"/select,{path}"])
                 else:
                     os.startfile(path)
+                return True
+            if kind == "term":
+                if payload:
+                    subprocess.Popen(["wt.exe", "powershell", "-NoExit", "-Command", payload])
+                else:
+                    subprocess.Popen(["wt.exe"])
+                return True
+            if kind == "run":
+                subprocess.Popen(payload, shell=True)
                 return True
             if kind == "url":
                 webbrowser.open(payload)

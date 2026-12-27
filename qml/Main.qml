@@ -23,6 +23,7 @@ QtObject {
     property bool _networkKeepAlive: false
     property bool _mailKeepAlive: false
     property bool _taskManagerKeepAlive: false
+    property bool _clipboardKeepAlive: false
     property bool _calloutKeepAlive: false
     property bool _snipKeepAlive: false
     property bool _clockKeepAlive: false
@@ -108,6 +109,13 @@ QtObject {
             if (Shell.taskManagerOpen) {
                 shellRoot._taskManagerKeepAlive = true;
                 if (taskManagerLoader.item) taskManagerLoader.item.openNow();
+            }
+        }
+
+        function onClipboardOpenChanged() {
+            if (Shell.clipboardOpen) {
+                shellRoot._clipboardKeepAlive = true;
+                if (clipboardLoader.item) clipboardLoader.item.openNow();
             }
         }
 
@@ -331,6 +339,30 @@ QtObject {
                         shellRoot._taskManagerKeepAlive = false;
                         shellRoot._reclaimTimer.restart();
                         Shell.onModalClosedCompletely();
+                    }
+                });
+            }
+        }
+    }
+
+    // 4d-2. P3R Clipboard Vault & Quick Memos (Alt+V, Tier 2 On-Demand, 0 MB idle!)
+    property Loader clipboardLoader: Loader {
+        id: clipboardLoader
+        active: Shell.clipboardOpen || shellRoot._clipboardKeepAlive
+        source: "./layers/ClipboardVault.qml"
+        onLoaded: {
+            if (Shell.clipboardOpen && item) item.openNow();
+        }
+    }
+    property Connections _clipUnloadConn: Connections {
+        target: clipboardLoader.item
+        ignoreUnknownSignals: true
+        function onClosedCompletely() {
+            if (!Shell.clipboardOpen) {
+                Qt.callLater(function() {
+                    if (!Shell.clipboardOpen) {
+                        shellRoot._clipboardKeepAlive = false;
+                        shellRoot._reclaimTimer.restart();
                     }
                 });
             }

@@ -41,6 +41,7 @@ from backend.media_player import MediaPlayerBackend
 from backend.memory import MemoryHelper
 from backend.active_windows import ActiveWindowsBackend, WipeCaptureProvider
 from backend.calendar_notes import CalendarNotesBackend
+from backend.clipboard_vault import ClipboardImageProvider, ClipboardVaultBackend
 from backend.network_backend import NetworkBackend
 from backend.notifications import NotificationsBackend
 from backend.osd_monitor import OsdMonitor
@@ -139,6 +140,7 @@ def main() -> int:
     icon_provider = WindowsIconProvider()
     wipe_provider = WipeCaptureProvider()
     snip_provider = SnipImageProvider()
+    clip_provider = ClipboardImageProvider()
     scanner = AppScanner(icon_provider)
     universal_search = UniversalSearch(scanner, icon_provider)
     audio_display = AudioDisplayBackend()
@@ -150,6 +152,7 @@ def main() -> int:
     network_backend = NetworkBackend()
     notifications_backend = NotificationsBackend()
     snip_backend = SnipBackend(snip_provider)
+    clipboard_vault = ClipboardVaultBackend(clip_provider)
     task_manager = TaskManagerBackend()
     sfx_backend = SfxBackend(controller.sfxEnabled)
     win_helper = WindowHelper()
@@ -203,6 +206,7 @@ def main() -> int:
     engine.addImageProvider("appicon", icon_provider)
     engine.addImageProvider("wipecap", wipe_provider)
     engine.addImageProvider("snip", snip_provider)
+    engine.addImageProvider("clipimg", clip_provider)
 
     mem_helper = MemoryHelper(engine, icon_provider)
 
@@ -219,6 +223,7 @@ def main() -> int:
     ctx.setContextProperty("NetworkBackend", network_backend)
     ctx.setContextProperty("Notifications", notifications_backend)
     ctx.setContextProperty("SnipBackend", snip_backend)
+    ctx.setContextProperty("ClipboardVaultBackend", clipboard_vault)
     ctx.setContextProperty("TaskManagerBackend", task_manager)
     ctx.setContextProperty("HardwareControl", hardware_control)
     ctx.setContextProperty("Sfx", sfx_backend)
@@ -267,6 +272,7 @@ def main() -> int:
             "snip_prtsc": hotkeys.register("open_snip_prtsc", 0, 0x2C),
             "taskman": hotkeys.register_combo("toggle_taskman", hk.get("taskman", "Alt+A")),
             "taskman_fb": hotkeys.register_combo("toggle_taskman_fb", "Ctrl+Alt+X"),
+            "clipboard": hotkeys.register_combo("toggle_clipboard", hk.get("clipboard", "Alt+V")),
         }
         log.info(
             "Hotkeys registered: dialogue(%s)=%s, search(%s)=%s, calendar(%s)=%s, clock(%s)=%s, media(%s)=%s",
@@ -304,6 +310,8 @@ def main() -> int:
             _trigger_snip()
         elif name in ("toggle_taskman", "toggle_taskman_fb"):
             controller.toggleTaskManager()
+        elif name == "toggle_clipboard":
+            controller.toggleClipboard()
 
     hotkeys.triggered.connect(_on_hotkey)
 
@@ -351,6 +359,10 @@ def main() -> int:
     act_tm = QAction("Fuuka System Analysis  (Alt+A)", menu)
     act_tm.triggered.connect(controller.toggleTaskManager)
     menu.addAction(act_tm)
+
+    act_clip = QAction("Clipboard Vault & Memos  (Alt+V)", menu)
+    act_clip.triggered.connect(controller.toggleClipboard)
+    menu.addAction(act_clip)
 
     menu.addSeparator()
     act_winkey = QAction("Replace Windows Key", menu)
