@@ -64,6 +64,9 @@ Window {
         }
         rows.push(
             { id: "brightness", label: "Display Brightness",    kind: "slider", info: "Adjust built-in laptop display backlight brightness." },
+            { id: "hz",         label: "Refresh Rate",          kind: "cycle",  info: "Switch laptop panel refresh rate (144 Hz smooth gaming / 60 Hz battery saver)." },
+            { id: "autohz",     label: "Auto-Hz on Battery",    kind: "toggle", info: "Automatically drop to 60 Hz when unplugged and restore 144 Hz on AC power." },
+            { id: "powermode",  label: "Power Mode",            kind: "cycle",  info: "Switch Windows 11 performance overlay (Power Saver / Balanced / Best Performance)." },
             { id: "output",     label: "Audio Output",          kind: "cycle",  info: "Switch the default Windows playback speaker or headphones." },
             { id: "input",      label: "Audio Input",           kind: "cycle",  info: "Switch the default Windows microphone input device." },
             { id: "theme",      label: "Theme Mode",            kind: "cycle",  info: "Choose Scheduled Dark Hour, always Kotone Pink, or always Dark Hour." },
@@ -158,6 +161,15 @@ Window {
             win.brightLevel = nb;
             Sfx.play("slider");
             AudioBackend.setBrightness(nb);
+        } else if (r.id === "hz") {
+            Sfx.play("toggle");
+            HardwareControl.cycleRefreshRate(delta);
+        } else if (r.id === "autohz") {
+            Sfx.play("toggle");
+            HardwareControl.setAutoHzOnBattery(!HardwareControl.autoHzOnBattery);
+        } else if (r.id === "powermode") {
+            Sfx.play("toggle");
+            HardwareControl.cyclePowerMode(delta);
         } else if (r.id === "mute") {
             Sfx.play("toggle");
             AudioBackend.toggleMute();
@@ -241,6 +253,7 @@ Window {
         win.raise();
         Sfx.play("config_open");
         AudioBackend.requestSnapshot();
+        HardwareControl.refresh();
         openAnim.restart();
         focusTimer.restart();
         graceTimer.restart();
@@ -598,6 +611,7 @@ Window {
 
                                 property bool isOn: {
                                     if (rowItem.modelData.id === "mute") return win.isMuted;
+                                    if (rowItem.modelData.id === "autohz") return HardwareControl.autoHzOnBattery;
                                     if (rowItem.modelData.id === "winkey") return Shell.winKeyHookEnabled;
                                     if (rowItem.modelData.id === "alttab") return Shell.customAltTabEnabled;
                                     if (rowItem.modelData.id === "taskbar") return Shell.hideTaskbarEnabled;
@@ -665,6 +679,12 @@ Window {
                                 property int clockHour: rowItem.modelData.id === "dh_start" ? Shell.darkHourStart : Shell.darkHourEnd
                                 property string valLabel: {
                                     var id = rowItem.modelData.id;
+                                    if (id === "hz") return HardwareControl.refreshRate + " Hz";
+                                    if (id === "powermode") {
+                                        if (HardwareControl.powerMode === "performance") return "Best Performance";
+                                        if (HardwareControl.powerMode === "saver") return "Power Saver";
+                                        return "Balanced";
+                                    }
                                     if (id === "output") return win.activeDeviceName(win.outputDevices, "Default Output");
                                     if (id === "input") return win.activeDeviceName(win.inputDevices, "Default Mic");
                                     if (id === "theme") return win.themeDisplayName();

@@ -55,7 +55,7 @@ Window {
         interval: 130
         repeat: false
         onTriggered: {
-            if (edgeMa.containsMouse && edgeWin.shouldBeActive && !edgeWin.inCooldown) {
+            if (edgeMa.containsMouse && edgeWin.shouldBeActive && !edgeWin.inCooldown && !HardwareControl.isFullscreenGameActive()) {
                 ActiveWindows.refresh();
                 Shell.openAltTabFromBottom();
             }

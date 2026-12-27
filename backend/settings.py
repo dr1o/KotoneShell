@@ -27,6 +27,7 @@ DEFAULTS = {
     "wipeDurationMs": 390,
     "sfxEnabled": True,
     "hideTaskbar": True,
+    "autoHzOnBattery": True,
     "hotkeys": dict(DEFAULT_HOTKEYS),
 }
 
@@ -41,6 +42,7 @@ def load_settings() -> dict:
         "wipeDurationMs": DEFAULTS["wipeDurationMs"],
         "sfxEnabled": DEFAULTS["sfxEnabled"],
         "hideTaskbar": DEFAULTS["hideTaskbar"],
+        "autoHzOnBattery": DEFAULTS["autoHzOnBattery"],
         "hotkeys": dict(DEFAULT_HOTKEYS),
     }
     try:
@@ -67,6 +69,8 @@ def load_settings() -> dict:
                     data["sfxEnabled"] = raw["sfxEnabled"]
                 if isinstance(raw.get("hideTaskbar"), bool):
                     data["hideTaskbar"] = raw["hideTaskbar"]
+                if isinstance(raw.get("autoHzOnBattery"), bool):
+                    data["autoHzOnBattery"] = raw["autoHzOnBattery"]
                 hk = raw.get("hotkeys")
                 if isinstance(hk, dict):
                     for k in DEFAULT_HOTKEYS:
@@ -88,6 +92,7 @@ def save_settings(
     wipe_duration_ms: int | None = None,
     sfx_enabled: bool | None = None,
     hide_taskbar: bool | None = None,
+    auto_hz_on_battery: bool | None = None,
 ) -> None:
     try:
         current = load_settings()
@@ -100,6 +105,7 @@ def save_settings(
             "wipeDurationMs": current["wipeDurationMs"] if wipe_duration_ms is None else max(120, min(800, int(wipe_duration_ms))),
             "sfxEnabled": current["sfxEnabled"] if sfx_enabled is None else bool(sfx_enabled),
             "hideTaskbar": current["hideTaskbar"] if hide_taskbar is None else bool(hide_taskbar),
+            "autoHzOnBattery": current["autoHzOnBattery"] if auto_hz_on_battery is None else bool(auto_hz_on_battery),
             "hotkeys": current["hotkeys"] if hotkeys is None else dict(hotkeys),
         }
         SETTINGS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

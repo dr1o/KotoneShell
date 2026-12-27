@@ -72,10 +72,11 @@ class WindowEventWatcher(QObject):
     windowMoveEnded = Signal(int)
     windowFocusSwitched = Signal(int, int)
 
-    def __init__(self) -> None:
+    def __init__(self, fullscreen_guard=None) -> None:
         super().__init__()
         self._hooks: list[int] = []
         self._proc = None
+        self._fullscreen_guard = fullscreen_guard
         self._zoomed_state: dict[int, bool] = {}
         self._last_fg_hwnd: int = 0
         self._last_fire_ts = 0.0
@@ -123,6 +124,8 @@ class WindowEventWatcher(QObject):
         _time: int,
     ) -> None:
         if not hwnd:
+            return
+        if self._fullscreen_guard is not None and self._fullscreen_guard():
             return
         now = time.monotonic()
 

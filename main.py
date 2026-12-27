@@ -34,6 +34,7 @@ from backend.app_scanner import AppScanner, WindowsIconProvider
 from backend.audio_display import AudioDisplayBackend
 from backend.battery_party import BatteryPartyBackend
 from backend.controller import ShellController
+from backend.hardware_control import HardwareControlBackend
 from backend.hotkeys import GlobalHotkeyManager, MOD_ALT, MOD_CONTROL, VK_C, VK_M, VK_Q, VK_SPACE, VK_T
 from backend.ipc import ShellIpcServer, send_ipc_command
 from backend.media_player import MediaPlayerBackend
@@ -151,7 +152,8 @@ def main() -> int:
     sfx_backend = SfxBackend(controller.sfxEnabled)
     win_helper = WindowHelper()
     osd_monitor = OsdMonitor()
-    win_events = WindowEventWatcher()
+    hardware_control = HardwareControlBackend(app)
+    win_events = WindowEventWatcher(fullscreen_guard=hardware_control.isFullscreenGameActive)
     winkey_hook = SoloWinKeyHook()
     taskbar_mgr = TaskbarManager()
 
@@ -214,6 +216,7 @@ def main() -> int:
     ctx.setContextProperty("NetworkBackend", network_backend)
     ctx.setContextProperty("Notifications", notifications_backend)
     ctx.setContextProperty("SnipBackend", snip_backend)
+    ctx.setContextProperty("HardwareControl", hardware_control)
     ctx.setContextProperty("Sfx", sfx_backend)
     ctx.setContextProperty("WindowHelper", win_helper)
     ctx.setContextProperty("OsdMonitor", osd_monitor)
@@ -433,6 +436,7 @@ def main() -> int:
     def _cleanup_and_quit() -> None:
         log.info("Shutting down P3R Kotone Shell")
         taskbar_mgr.restore()
+        hardware_control.stop()
         winkey_hook.stop()
         win_events.stop()
         osd_monitor.stop()
