@@ -168,146 +168,117 @@ Window {
                         }
                     }
 
-                    // LAYER 3: Shorter, Chunkier 3-Layer Stacked P3R Theurgy Wing with Live Kinetic Animations!
-                    // - On Battery: calm organic layer float & breathe (urgent crimson heartbeat if <=20%)
-                    // - Plugged In (Charging): luminous energy surge sweeping continuously up the wing
-                    // - Maxxed (99-100%): full P3R Theurgy Ready overdrive pulse + golden-white gleam slash!
-                    // (Animation runs ONLY while win.visible -> strictly 0.0% idle CPU!)
-                    Canvas {
+                    // LAYER 3: Shorter, Chunkier 3-Layer Stacked P3R Theurgy Wing — 100% Pure GPU Transforms!
+                    // (Zero Canvas.requestPaint() at 60 FPS -> 0 MB RAM allocation & ~0.0% CPU!)
+                    Item {
                         id: theurgyWing
-                        x: 84
-                        y: 6
-                        width: 158
-                        height: 68
+                        x: 98
+                        y: 30
+                        width: 90
+                        height: 27
                         z: 3
-                        property real fillPct: card.batNorm
-                        property bool isCharging: Boolean(card.modelData.charging)
-                        property bool isFull: card.isFull
-                        property bool isLow: card.isLow
-                        property color c0: card.wingStart
-                        property color c1: card.wingEnd
-                        property real phase: 0.0
+                        transform: [
+                            Matrix4x4 { matrix: Qt.matrix4x4(1, -0.62, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) },
+                            Rotation { angle: -18.5 }
+                        ]
 
-                        NumberAnimation on phase {
+                        property real fillW: Math.max(0, Math.round(width * card.batNorm))
+                        property real wave: 0.0
+                        property real sweep: 0.0
+
+                        SequentialAnimation on wave {
                             running: win.visible
                             loops: Animation.Infinite
-                            from: 0.0
-                            to: 1.0
-                            duration: card.isLow ? 850 : (card.isFull ? 1400 : (card.modelData.charging ? 1150 : 2400))
+                            NumberAnimation { from: 0.0; to: 1.0; duration: card.isLow ? 420 : (card.isFull ? 700 : 1150); easing.type: Easing.InOutSine }
+                            NumberAnimation { from: 1.0; to: 0.0; duration: card.isLow ? 420 : (card.isFull ? 700 : 1150); easing.type: Easing.InOutSine }
                         }
 
-                        onPhaseChanged: requestPaint()
-                        onFillPctChanged: requestPaint()
-                        onC0Changed: requestPaint()
-                        onC1Changed: requestPaint()
+                        NumberAnimation on sweep {
+                            running: win.visible && (card.modelData.charging || card.isFull)
+                            loops: Animation.Infinite
+                            from: -0.25
+                            to: 1.15
+                            duration: card.isFull ? 1400 : 1150
+                            easing.type: Easing.InOutQuad
+                        }
 
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
+                        // 1. Cast Drop-Shade directly beneath onto hair/diamond
+                        Rectangle {
+                            x: 3; y: 6
+                            width: parent.width; height: parent.height - 2
+                            color: "#94120408"
+                        }
 
-                            var wave = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2.0); // smooth 0 -> 1 -> 0
+                        // 2. Backmost Stacked Layer (stepped double-tip silhouette, animated GPU offset!)
+                        Rectangle {
+                            x: 10 + (card.isFull ? theurgyWing.wave * 4.5 : theurgyWing.wave * 1.6)
+                            y: 2 - (card.isFull ? theurgyWing.wave * 2.2 : theurgyWing.wave * 0.6)
+                            width: parent.width; height: parent.height - 1
+                            color: "#6B0A080C"
 
-                            // Short, chunky P3R Theurgy parallelogram with steep upward-right slash
-                            function wingSlice(frac0, frac1, ox, oy, thickness) {
-                                var baseX = 10 + ox;
-                                var baseY = 56 + oy;
-                                var spanX = 86;      // shorter & chunkier like close-up!
-                                var slope = -0.34;   // steeper upward-right angle!
-                                var shearX = 18;     // steep slanted left & right edges!
-
-                                var xA = baseX + spanX * frac0;
-                                var yA = baseY + spanX * frac0 * slope;
-                                var xB = baseX + spanX * frac1;
-                                var yB = baseY + spanX * frac1 * slope;
-
-                                ctx.beginPath();
-                                ctx.moveTo(xA + shearX, yA - thickness);
-                                ctx.lineTo(xB + shearX, yB - thickness);
-                                ctx.lineTo(xB, yB);
-                                ctx.lineTo(xA, yA);
-                                ctx.closePath();
+                            Rectangle {
+                                width: theurgyWing.fillW; height: parent.height
+                                opacity: card.isFull ? (0.42 + theurgyWing.wave * 0.36)
+                                    : (card.isLow ? (0.28 + theurgyWing.wave * 0.52) : (0.46 + theurgyWing.wave * 0.16))
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: card.wingStart }
+                                    GradientStop { position: 1.0; color: card.wingEnd }
+                                }
                             }
+                        }
 
-                            // Dynamic layer offset drift per state
-                            var backDriftX = isFull ? (10 + wave * 4.5) : (isCharging ? (10 + wave * 2.5) : (10 + wave * 1.4));
-                            var backDriftY = isFull ? (2 - wave * 2.5) : (isCharging ? (2 - wave * 1.2) : (2 - wave * 0.6));
-                            var midDriftX  = isFull ? (5 + wave * 2.2) : (isCharging ? (5 + wave * 1.2) : (5 + wave * 0.7));
-                            var midDriftY  = isFull ? (-1 - wave * 1.2) : (-1 - wave * 0.4);
+                        // 3. Mid Stacked Layer
+                        Rectangle {
+                            x: 5 + (card.isFull ? theurgyWing.wave * 2.2 : theurgyWing.wave * 0.8)
+                            y: -1 - (card.isFull ? theurgyWing.wave * 1.1 : theurgyWing.wave * 0.3)
+                            width: parent.width; height: parent.height
+                            color: "#940C0A0F"
 
-                            // 1. Cast Drop-Shade directly beneath the wing onto hair/diamond
-                            ctx.fillStyle = "rgba(18, 4, 8, 0.58)";
-                            wingSlice(0.0, 1.0, 4, 6, 24);
-                            ctx.fill();
+                            Rectangle {
+                                width: theurgyWing.fillW; height: parent.height
+                                opacity: card.isFull ? (0.68 + theurgyWing.wave * 0.24)
+                                    : (card.isLow ? (0.55 + theurgyWing.wave * 0.35) : (0.70 + theurgyWing.wave * 0.14))
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: card.wingStart }
+                                    GradientStop { position: 1.0; color: card.wingEnd }
+                                }
+                            }
+                        }
 
-                            // 2. Backmost Stacked Layer (stepped double-tip silhouette)
-                            ctx.fillStyle = "rgba(10, 8, 12, 0.42)";
-                            wingSlice(0.0, 1.0, backDriftX, backDriftY, 26);
-                            ctx.fill();
+                        // 4. Front Primary Layer (smoky-glass unfilled track + crisp gradient fill + sweep!)
+                        Rectangle {
+                            anchors.fill: parent
+                            color: "#B80E0C12"
+                            clip: true
 
-                            // 3. Mid Stacked Layer
-                            ctx.fillStyle = "rgba(12, 10, 15, 0.58)";
-                            wingSlice(0.0, 1.0, midDriftX, midDriftY, 27);
-                            ctx.fill();
-
-                            // 4. Front Unfilled Smoky-Glass Base Layer
-                            ctx.fillStyle = "rgba(14, 12, 18, 0.72)";
-                            wingSlice(0.0, 1.0, 0, 0, 27);
-                            ctx.fill();
-
-                            // 5. Filled Battery Cascade (3 stacked colored layers, zero borders!)
-                            if (fillPct > 0.01) {
-                                var gBack = ctx.createLinearGradient(10, 56, 124, 10);
-                                gBack.addColorStop(0.0, c0);
-                                gBack.addColorStop(1.0, c1);
-
-                                // Back stacked color layer (pulses stronger when maxxed or low-battery!)
-                                var backAlpha = isFull ? (0.42 + wave * 0.36)
-                                    : (isLow ? (0.28 + wave * 0.52)
-                                        : (isCharging ? (0.45 + wave * 0.25) : (0.46 + wave * 0.14)));
-                                ctx.save();
-                                ctx.globalAlpha = backAlpha;
-                                ctx.fillStyle = gBack;
-                                wingSlice(0.0, fillPct, backDriftX, backDriftY, 26);
-                                ctx.fill();
-                                ctx.restore();
-
-                                // Mid stacked color layer
-                                var midAlpha = isFull ? (0.68 + wave * 0.24)
-                                    : (isLow ? (0.55 + wave * 0.35) : (0.70 + wave * 0.14));
-                                ctx.save();
-                                ctx.globalAlpha = midAlpha;
-                                ctx.fillStyle = gBack;
-                                wingSlice(0.0, fillPct, midDriftX, midDriftY, 27);
-                                ctx.fill();
-                                ctx.restore();
-
-                                // Front crisp primary color layer
-                                ctx.fillStyle = gBack;
-                                wingSlice(0.0, fillPct, 0, 0, 27);
-                                ctx.fill();
-
-                                // Active Charge Sweep (Plugged In & Charging) OR Golden Overdrive Slash (Maxxed)
-                                if (isCharging || isFull) {
-                                    var sweepHead = phase * (fillPct + 0.38) - 0.18;
-                                    var s0 = Math.max(0.0, sweepHead - 0.22);
-                                    var s1 = Math.min(fillPct, sweepHead);
-                                    if (s1 > s0 + 0.01) {
-                                        ctx.save();
-                                        ctx.globalAlpha = isFull ? (0.48 * (1.0 - Math.abs(phase - 0.5) * 1.4)) : 0.42;
-                                        ctx.fillStyle = isFull ? "#FFF7CC" : "#FFFFFF";
-                                        wingSlice(s0, s1, 0, 0, 27);
-                                        ctx.fill();
-                                        ctx.restore();
-                                    }
+                            Rectangle {
+                                width: theurgyWing.fillW; height: parent.height
+                                clip: true
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: card.wingStart }
+                                    GradientStop { position: 1.0; color: card.wingEnd }
                                 }
 
-                                // Soft bottom internal shade along lower edge for 3D depth
-                                ctx.save();
-                                ctx.globalAlpha = 0.22;
-                                ctx.fillStyle = "#1A0500";
-                                wingSlice(0.0, fillPct, 0, 0, 5);
-                                ctx.fill();
-                                ctx.restore();
+                                // Pure-GPU Charge Sweep / Maxxed Overdrive Gleam
+                                Rectangle {
+                                    visible: card.modelData.charging || card.isFull
+                                    x: Math.round(theurgyWing.sweep * parent.width)
+                                    width: 22; height: parent.height
+                                    color: card.isFull ? "#FFF7CC" : "#FFFFFF"
+                                    opacity: card.isFull ? 0.42 : 0.38
+                                }
+
+                                // Soft bottom internal shade for 3D depth
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 5
+                                    color: "#381A0500"
+                                }
                             }
                         }
                     }

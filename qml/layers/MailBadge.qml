@@ -80,21 +80,21 @@ Window {
             antialiasing: true
         }
 
-        // Core solid FeMC Hot Pink Circle — smoothly interpolates (50% slower calm P3R breath!)
+        // Core solid FeMC Hot Pink Circle — pure GPU scale breath (0 geometry rebuilds, 0 allocations!)
         Rectangle {
             id: innerCircle
             anchors.centerIn: parent
-            width: 74
-            height: width
-            radius: width * 0.5
+            width: 80
+            height: 80
+            radius: 40
             color: badgeWin.circlePink
             antialiasing: true
 
-            SequentialAnimation on width {
+            SequentialAnimation on scale {
                 running: badgeWin.visible
                 loops: Animation.Infinite
-                NumberAnimation { from: 72; to: 88; duration: 1840; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 88; to: 72; duration: 1840; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0.90; to: 1.10; duration: 1840; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 1.10; to: 0.90; duration: 1840; easing.type: Easing.InOutSine }
             }
         }
 

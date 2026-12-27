@@ -37,6 +37,7 @@ class MemoryHelper(QObject):
             pass
         try:
             if self._engine is not None:
+                self._engine.trimComponentCache()
                 self._engine.collectGarbage()
         except Exception:
             pass
