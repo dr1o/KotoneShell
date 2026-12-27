@@ -155,6 +155,7 @@ def main() -> int:
     win_helper = WindowHelper()
     osd_monitor = OsdMonitor()
     hardware_control = HardwareControlBackend(app)
+    controller.set_fullscreen_guard(hardware_control.isFullscreenGameActive)
     win_events = WindowEventWatcher(fullscreen_guard=hardware_control.isFullscreenGameActive)
     winkey_hook = SoloWinKeyHook()
     taskbar_mgr = TaskbarManager()
@@ -264,7 +265,8 @@ def main() -> int:
             "mail": hotkeys.register_combo("toggle_mail", hk.get("mail", "Alt+N")),
             "snip": hotkeys.register_combo("open_snip", hk.get("snip", "Alt+S")),
             "snip_prtsc": hotkeys.register("open_snip_prtsc", 0, 0x2C),
-            "taskman": hotkeys.register_combo("toggle_taskman", hk.get("taskman", "Alt+X")),
+            "taskman": hotkeys.register_combo("toggle_taskman", hk.get("taskman", "Alt+A")),
+            "taskman_fb": hotkeys.register_combo("toggle_taskman_fb", "Ctrl+Alt+X"),
         }
         log.info(
             "Hotkeys registered: dialogue(%s)=%s, search(%s)=%s, calendar(%s)=%s, clock(%s)=%s, media(%s)=%s",
@@ -300,7 +302,7 @@ def main() -> int:
             controller.toggleMailOverlay()
         elif name in ("open_snip", "open_snip_prtsc"):
             _trigger_snip()
-        elif name == "toggle_taskman":
+        elif name in ("toggle_taskman", "toggle_taskman_fb"):
             controller.toggleTaskManager()
 
     hotkeys.triggered.connect(_on_hotkey)
@@ -346,7 +348,7 @@ def main() -> int:
     act_snip.triggered.connect(_trigger_snip)
     menu.addAction(act_snip)
 
-    act_tm = QAction("Fuuka System Analysis  (Alt+X)", menu)
+    act_tm = QAction("Fuuka System Analysis  (Alt+A)", menu)
     act_tm.triggered.connect(controller.toggleTaskManager)
     menu.addAction(act_tm)
 

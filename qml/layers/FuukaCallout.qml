@@ -40,6 +40,7 @@ Window {
         wrap.opacity = 0.0;
         win.show();
         win.raise();
+        Sfx.play(level === "critical" ? "error" : "alttab_open");
         openAnim.restart();
         hideTimer.interval = (level === "critical") ? 6000 : 4400;
         hideTimer.restart();

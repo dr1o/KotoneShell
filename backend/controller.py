@@ -70,6 +70,12 @@ class ShellController(QObject):
         self._callout_level = "normal"
         self._warned_bat_20 = False
         self._warned_bat_10 = False
+        self._warned_bat_full = False
+        self._last_gpu_warn_ts = 0.0
+        self._last_gpu_crit_ts = 0.0
+        self._session_minutes = 0
+        self._last_hour_notified = datetime.now().hour
+        self._fullscreen_guard = None
         self._clock_peek_open = False
         self._media_peek_open = False
         self._media_blade_hovered = False
@@ -103,10 +109,37 @@ class ShellController(QObject):
             return False
         return is_hour_in_range(datetime.now().hour, self._dark_hour_start, self._dark_hour_end)
 
+    def set_fullscreen_guard(self, guard_fn) -> None:
+        self._fullscreen_guard = guard_fn
+
+    def _is_fullscreen_game(self) -> bool:
+        try:
+            return bool(self._fullscreen_guard and self._fullscreen_guard())
+        except Exception:
+            return False
+
     def _evaluate_schedule(self) -> None:
         if self._theme_mode == "schedule":
-            self.darkHourMode = self._compute_dark_hour()
+            prev_dh = self._dark_hour_mode
+            now_dh = self._compute_dark_hour()
+            if now_dh != prev_dh:
+                self.darkHourMode = now_dh
+                if not self._is_fullscreen_game():
+                    if now_dh:
+                        self.triggerFuukaCallout(
+                            "FUUKA · DARK HOUR",
+                            "The Dark Hour has arrived... Stay sharp out there, Kotone!",
+                            "normal",
+                        )
+                    else:
+                        self.triggerFuukaCallout(
+                            "FUUKA · MORNING",
+                            "The Dark Hour is over — good morning, Kotone!",
+                            "normal",
+                        )
         self._check_battery_warnings()
+        self._check_time_and_screentime()
+        self._check_gpu_thermals_async()
 
     def _check_battery_warnings(self) -> None:
         if not self._fuuka_callouts:
@@ -120,7 +153,19 @@ class ShellController(QObject):
             if b.power_plugged:
                 self._warned_bat_20 = False
                 self._warned_bat_10 = False
+                if pct >= 100 and not self._warned_bat_full:
+                    self._warned_bat_full = True
+                    if not self._is_fullscreen_game():
+                        self.triggerFuukaCallout(
+                            "FUUKA · BATTERY FULL",
+                            "Battery's at 100%, Kotone! You can unplug whenever you're ready.",
+                            "normal",
+                        )
+                elif pct < 96:
+                    self._warned_bat_full = False
                 return
+
+            self._warned_bat_full = False
             if pct <= 10 and not self._warned_bat_10:
                 self._warned_bat_10 = True
                 self._warned_bat_20 = True
@@ -138,6 +183,91 @@ class ShellController(QObject):
                 )
         except Exception:
             pass
+
+    def _check_time_and_screentime(self) -> None:
+        if not self._fuuka_callouts:
+            return
+        self._session_minutes += 1
+        now = datetime.now()
+
+        # Every 90 minutes of continuous screen time -> gentle eye/water break reminder
+        if self._session_minutes > 0 and self._session_minutes % 90 == 0 and not self._is_fullscreen_game():
+            hrs = self._session_minutes // 60
+            mins = self._session_minutes % 60
+            span = f"{hrs}h {mins:02d}m" if hrs > 0 else f"{mins}m"
+            self.triggerFuukaCallout(
+                "FUUKA · BREAK CHECK",
+                f"You've been at it for {span} straight, Kotone! Stretch your eyes and grab some water!",
+                "normal",
+            )
+            return
+
+        # Top-of-the-hour time check (especially helpful late at night!)
+        if now.hour != self._last_hour_notified:
+            self._last_hour_notified = now.hour
+            if not self._is_fullscreen_game():
+                h12 = now.hour % 12 or 12
+                ampm = "AM" if now.hour < 12 else "PM"
+                if 1 <= now.hour <= 4:
+                    self.triggerFuukaCallout(
+                        "FUUKA · LATE NIGHT",
+                        f"It's already {h12}:00 {ampm}... Don't push yourself too hard tonight, Kotone!",
+                        "warn",
+                    )
+                elif now.hour == 0:
+                    self.triggerFuukaCallout(
+                        "FUUKA · MIDNIGHT",
+                        "It's midnight, Kotone! Another day has rolled over.",
+                        "normal",
+                    )
+
+    def _check_gpu_thermals_async(self) -> None:
+        if not self._fuuka_callouts:
+            return
+        import subprocess
+        import threading
+        import time
+
+        def _worker() -> None:
+            try:
+                res = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+                    capture_output=True,
+                    text=True,
+                    timeout=1.5,
+                    creationflags=0x08000000,
+                )
+                raw = (res.stdout or "").strip().splitlines()
+                if not raw:
+                    return
+                temp = int(round(float(raw[0].strip())))
+                now_ts = time.monotonic()
+                if temp >= 90 and (now_ts - self._last_gpu_crit_ts > 240):
+                    self._last_gpu_crit_ts = now_ts
+                    self._last_gpu_warn_ts = now_ts
+                    # Critical thermal alert ALWAYS fires even during fullscreen games!
+                    QTimer.singleShot(
+                        0,
+                        lambda t=temp: self.triggerFuukaCallout(
+                            "DANGER · OVERHEAT",
+                            f"GPU hit {t}°C! Crank Cooler Boost / Max Fan NOW before it thermal-reboots!",
+                            "critical",
+                        ),
+                    )
+                elif temp >= 82 and (now_ts - self._last_gpu_warn_ts > 300):
+                    self._last_gpu_warn_ts = now_ts
+                    QTimer.singleShot(
+                        0,
+                        lambda t=temp: self.triggerFuukaCallout(
+                            "ALERT · GPU TEMP",
+                            f"Whoa, Kotone! Your RTX 4050 is hitting {t}°C — might want to turn up the fan!",
+                            "warn",
+                        ),
+                    )
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _close_all_modals(self, except_name: str = "") -> None:
         if except_name != "searchapp" and self._search_app_open:
