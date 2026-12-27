@@ -24,21 +24,40 @@ Window {
 
     signal closedCompletely()
 
+    property int lineSeed: 0
+
+    function pickLine(arr) {
+        if (!arr || arr.length === 0) return "";
+        return arr[win.lineSeed % arr.length];
+    }
+
     readonly property var mainChoices: [
         {
             id: "search",
             label: "Search apps, files & web",
-            prompt: "Need me to scan for an app, file, or website? You can also just start typing."
+            prompt: win.pickLine([
+                "Looking for something, Kotone? Just start typing — I'll track it down right away!",
+                "Full system scan is ready! Tell me the app or file and I'll lock right onto it!",
+                "Need me to find something? Go ahead and type, I've got your back!"
+            ])
         },
         {
             id: "audio",
-            label: "Audio & Display settings",
-            prompt: "Want me to adjust your volume, brightness, or system settings?"
+            label: "Configs",
+            prompt: win.pickLine([
+                "Want to tweak the system configs? Volume, 144 Hz, power mode — it's all right here!",
+                "Opening the Configs terminal! Let's get your audio and display dialed in just right.",
+                "I've got all your system controls lined up in Configs. Take your time adjusting things!"
+            ])
         },
         {
             id: "network",
             label: "Network & Bluetooth",
-            prompt: "I'm scanning all nearby Wi-Fi and wireless signals now!"
+            prompt: win.pickLine([
+                "I'm picking up strong wireless signals nearby! Want to check Wi-Fi, Bluetooth, or WARP?",
+                "Calibrating the comms link... Ready! Let's inspect your wireless and LAN connections.",
+                "All frequencies are clear! Shall we check Wi-Fi, Bluetooth, or your WARP tunnel?"
+            ])
         },
         {
             id: "mail",
@@ -46,27 +65,42 @@ Window {
                 ? ("Check Mail (" + Notifications.unreadCount + ")")
                 : "Check Mail & Notifications",
             prompt: Notifications.unreadCount > 0
-                ? ("You have " + Notifications.unreadCount + " unread notifications waiting, Kotone!")
-                : "Your inbox is all clear right now, Kotone!"
+                ? win.pickLine([
+                    "Ooh, you've got " + Notifications.unreadCount + " new messages waiting, Kotone! Want to read them?",
+                    "Incoming transmissions! There are " + Notifications.unreadCount + " unread notifications in your inbox!",
+                    "Heads up, Kotone — " + Notifications.unreadCount + " unread notifications just came through!"
+                ])
+                : win.pickLine([
+                    "All quiet on the comms channel — your inbox is totally clear right now!",
+                    "No new messages yet! I'll let you know the second anything pops up."
+                ])
         },
         {
             id: "calendar",
             label: "Check the Calendar",
-            prompt: "Let's check the calendar and see how close we are to the next Full Moon."
+            prompt: win.pickLine([
+                "Let's check the calendar! Gotta keep an eye on how close we are to the next Full Moon.",
+                "Want to look over your schedule and notes? I'll pull up the calendar right away!",
+                "Checking the date and moon phase? Here, let's take a look together!"
+            ])
         },
         {
             id: "power",
             label: "Shut down options",
-            prompt: "Do you want to stop for tonight?"
+            prompt: win.pickLine([
+                "Getting ready to call it a night, Kotone? You worked really hard today!",
+                "Oh, wrapping up for now? Just say the word and I'll power everything down safely.",
+                "Taking a breather? Let me know if you want to sleep, lock, or shut down!"
+            ])
         }
     ]
 
     readonly property var powerChoices: [
-        { id: "shutdown", label: "Let's call it quits.",    prompt: "Shut down the PC for the day?" },
-        { id: "restart",  label: "Let's start fresh.",      prompt: "Restart the PC for a fresh start?" },
-        { id: "sleep",    label: "Take a quick break.",     prompt: "Put the PC to sleep until you get back?" },
-        { id: "lock",     label: "Lock up for now.",        prompt: "Lock the screen while you step away?" },
-        { id: "back",     label: "We're not done here.",    prompt: "Alright! What should we do next?" }
+        { id: "shutdown", label: "Let's call it quits.",    prompt: "Alright! Goodnight, Kotone — I'll shut everything down nice and safely." },
+        { id: "restart",  label: "Let's start fresh.",      prompt: "Got it! A quick reboot should have everything running fresh again." },
+        { id: "sleep",    label: "Take a quick break.",     prompt: "Rest up for a bit! I'll keep everything tucked away until you're back." },
+        { id: "lock",     label: "Lock up for now.",        prompt: "Locking the terminal down! Nobody's getting past me while you're away." },
+        { id: "back",     label: "We're not done here.",    prompt: "Phew, still got more to do! Alright, what's our next move, leader?" }
     ]
 
     readonly property var activeChoices: menuPage === "power" ? powerChoices : mainChoices
@@ -108,6 +142,7 @@ Window {
         menuPage = "main";
         currentIndex = 0;
         eyeFrame = 1;
+        lineSeed = (lineSeed + 1) % 12;
 
         fuukaGroup.slideX = -68;
         fuukaGroup.opacity = 0.0;
