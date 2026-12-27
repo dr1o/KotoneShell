@@ -314,6 +314,7 @@ def main() -> int:
             controller.toggleClipboard()
 
     hotkeys.triggered.connect(_on_hotkey)
+    winkey_hook.snipRequested.connect(_trigger_snip)
 
     # Local IPC Server
     ipc = ShellIpcServer()

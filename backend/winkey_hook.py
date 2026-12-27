@@ -101,6 +101,7 @@ class SoloWinKeyHook(QObject):
     altTabStep = Signal(int)
     altTabCommit = Signal()
     altTabCancel = Signal()
+    snipRequested = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -172,6 +173,21 @@ class SoloWinKeyHook(QObject):
                         elif self._alttab_active and vk == VK_TAB and is_up:
                             self._alttab_active = False
                             return 1
+
+                    # ── 1b. Hijack Win+Shift+S / Ctrl+Win+S -> Native P3R Kotone Snip (kills Windows Snipping Tool!) ──
+                    if vk == 0x53 and is_down:  # 'S'
+                        win_held = bool(
+                            (user32.GetAsyncKeyState(VK_LWIN) & 0x8000)
+                            or (user32.GetAsyncKeyState(VK_RWIN) & 0x8000)
+                        )
+                        if win_held:
+                            shift_held = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+                            ctrl_held = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
+                            if shift_held or ctrl_held:
+                                self._other_pressed = True
+                                _send_dummy_f24()
+                                self.snipRequested.emit()
+                                return 1
 
                     # ── 2. Solo Left-Windows Key Tap ──
                     if self._win_enabled:
