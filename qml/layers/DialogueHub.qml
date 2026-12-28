@@ -212,7 +212,7 @@ Window {
 
     onCurrentIndexChanged: {
         if (win.visible && win.isOpen && win.subMode === "") {
-            Sfx.play("cursor_shop");
+            Sfx.play("cursor_dialogue");
         }
     }
 

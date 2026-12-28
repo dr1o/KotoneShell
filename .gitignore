@@ -6,9 +6,13 @@ __pycache__/
 
 # Local runtime state & logs
 kotone_shell.log
+kotone_shell_cpp.log
 settings.json
 calendar_notes.json
 memos.json
+
+# C++20 build artifacts
+cpp/build/
 
 # Copyrighted game rips, extracted audio/fonts/sprites & local reference media
 # (Users supply their own legally owned Persona 3 Reload + FeMC Reloaded assets)

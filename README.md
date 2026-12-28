@@ -1,7 +1,7 @@
-# KotoneShell
+# KotoneShell (`v2-cpp` — Native C++20 + Qt 6.12)
 
-> **A native Windows 11 (*Persona 3 Reload: Episode Kotone*) desktop shell built with Qt6 QML (D3D11) & Python.**  
-> Zero-bloatware **2-Tier Hybrid Architecture** (`<12 ms` hot overlay opens, **`~6–26 MB` idle RAM**, **`0.0%` idle CPU/GPU**) replacing the Windows Start Menu, Taskbar, Alt+Tab, Search, Action Center, Volume Mixer, Network Flyout, and Snipping Tool with authentic Persona 3 Reload kinetic UI & tactile sound design.
+> **A native Windows 11 (*Persona 3 Reload: Episode Kotone*) desktop shell rebuilt in C++20 + Qt 6.12 QML (D3D11).**  
+> Zero-bloatware native executable (`1.61 MB`, **`~1.0s` cold boot**, **`~9–20 MB` idle Working Set**, microsecond Win32 `WH_KEYBOARD_LL` hooks with zero Python GIL stalls, and 0-thread Win32 in-memory WAV SFX) replacing the Windows Start Menu, Taskbar, Alt+Tab, Search, Action Center, Volume Mixer, Network Flyout, Task Manager, Clipboard History, and Snipping Tool.
 
 ---
 
@@ -38,15 +38,23 @@ All primary hotkeys are **live-rebindable** inside `CONFIG` without restarting t
 
 > **Copyright Notice:** This repository contains **source code, shaders, and asset-builder scripts only**. No copyrighted *Persona 3 Reload*, *Persona 5: The Phantom X*, or *FeMC Reloaded* textures, fonts, or audio files are redistributed here.
 
-### 1. Clone & Install Python Dependencies
-Requires **Windows 11** and **Python 3.11+**:
+### 1. Build Native C++20 `KotoneShell.exe` (MSYS2 UCRT64 + Qt 6.12 + Ninja)
+Requires **Windows 11** and **MSYS2 (`ucrt64`)**:
 
 ```powershell
-git clone https://github.com/dr1o/KotoneShell.git
+git clone -b v2-cpp https://github.com/dr1o/KotoneShell.git
 cd KotoneShell
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
+
+# Install toolchain via MSYS2 UCRT64
+C:\msys64\usr\bin\pacman.exe -Su --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-declarative mingw-w64-ucrt-x86_64-qt6-quick3d mingw-w64-ucrt-x86_64-qt6-shadertools
+
+# Configure & compile (Release)
+$env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+cmake -S cpp -B cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build cpp/build -j
 ```
+
+*(Legacy Python v1 fallback is still available on the `main` branch via `requirements.txt` + `main.py`.)*
 
 ### 2. Prepare Assets from Your Legally Owned Game & Mods
 Use **FModel** + **UE4SS** (`.usmap`) with your own copy of *Persona 3 Reload* and the *FeMC Reloaded* mod to extract textures/audio/fonts into `assets/`, then run the included builder scripts in `tools/`:
@@ -58,8 +66,8 @@ Use **FModel** + **UE4SS** (`.usmap`) with your own copy of *Persona 3 Reload* a
 - Place your curated UI `.wav` cues in `assets/sfx/UI audio/` and `Amrys-Medium.otf` in `assets/fonts/`.
 
 ### 3. Launch
-- **Interactive / Debug:** `.\.venv\Scripts\python.exe main.py`
-- **Silent Background Daemon:** Double-click `launch_kotone_shell.vbs` (or place a shortcut to `wscript.exe "path\to\launch_kotone_shell.vbs"` in `shell:startup`).
+- **Native C++20 (Silent Background Daemon):** Double-click `launch_kotone_cpp.vbs` (or place a shortcut to `wscript.exe "path\to\launch_kotone_cpp.vbs"` in `shell:startup`).
+- **Native C++20 (Direct CLI):** Run `cpp\build\KotoneShell.exe` with `C:\msys64\ucrt64\bin` in `PATH`. Send IPC commands with `KotoneShell.exe --cmd quit`.
 
 ---
 
