@@ -8,11 +8,11 @@
 #include <thread>
 
 NotificationsBackend::NotificationsBackend(QObject *parent) : QObject(parent) {
-    // Lightweight 20s Action Center sync off the UI thread (will upgrade to native C++/WinRT event hook in Phase C)
-    m_pollTimer.setInterval(20000);
+    // Relaxed 60s Action Center sync off the UI thread + instant refresh when Mail opens (upgraded to WinRT event listener in Phase C)
+    m_pollTimer.setInterval(60000);
     connect(&m_pollTimer, &QTimer::timeout, this, &NotificationsBackend::refresh);
     m_pollTimer.start();
-    QTimer::singleShot(1200, this, [this]() {
+    QTimer::singleShot(2500, this, [this]() {
         if (!m_busy.exchange(true)) {
             std::thread(&NotificationsBackend::fetchWorker, this, true).detach();
         }
@@ -69,6 +69,9 @@ void NotificationsBackend::fetchWorker(bool initial) {
                 });
             }
         }
+    } else if (p.state() != QProcess::NotRunning) {
+        p.kill();
+        p.waitForFinished(500);
     }
 
     std::sort(parsed.begin(), parsed.end(), [](const QVariant &a, const QVariant &b) {

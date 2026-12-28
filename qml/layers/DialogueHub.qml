@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import "../data" as Dat
+import "../widgets" as Wid
 
-// Phase 4A: 100% Authentic FeMC Reloaded Dialogue Hub
-// - Uses exact ATLUS PLG_UI_Message_00 vector meshes pre-rendered at 2x HiDPI with exact FeMC Config.json colors
-// - Official ATLUS T_UI_Message_texture.png ("T A L K") & chevron ([2]) + FeMC p5x Kotone with E1/E2/E3 blinking
-// - Tight bottom-docked transparent window (NEVER pauses Wallpaper Engine, zero runtime Canvas overhead)
+// Phase B UI #1: Authentic FeMC Reloaded Dialogue Hub + Kinetic SEES Pinwheel Backdrop
+// - Full non-fullscreen transparent canvas (height - 2px so Wallpaper Engine NEVER pauses)
+// - Behind Fuuka, Kotone & choice box: solid bright pink diagonal ribbon + opposing spikes + S.E.E.S. circle
+// - Compact 4-item Root Dialogue Tree -> clean sub-menus (fixes bottom clipping completely!)
+// - Global Unified SFX Standard: cursor_menu (Sys_Cursor), confirm_1 (ok_1), confirm_2 (ok_2), cancel (error)
 Window {
     id: win
 
@@ -18,8 +20,9 @@ Window {
     property bool isOpen: Shell.dialogueHubOpen
     property string subMode: Shell.dialogueSubMode
     property bool allowAutoClose: false
-    property string menuPage: "main" // "main" | "power"
+    property string menuPage: "root" // "root" | "system" | "schedule" | "power"
     property int currentIndex: 0
+    property int savedRootIndex: 0
     property int eyeFrame: 1 // 1=open, 2=half, 3=closed
 
     signal closedCompletely()
@@ -31,95 +34,106 @@ Window {
         return arr[win.lineSeed % arr.length];
     }
 
-    readonly property var mainChoices: [
+    readonly property var rootChoices: [
         {
             id: "search",
-            label: "Search apps, files & web",
+            label: "Search & Launch",
             prompt: win.pickLine([
-                "Looking for something, Kotone? Just start typing — I'll track it down right away!",
-                "Full system scan is ready! Tell me the app or file and I'll lock right onto it!",
-                "Need me to find something? Go ahead and type, I've got your back!"
+                "Looking for an app, file, or command, Kotone? Let's open the launcher!",
+                "Full system scan is ready! Tell me what you need and I'll lock right onto it!",
+                "Need to launch something? You can also just start typing anytime!"
             ])
         },
+        {
+            id: "system",
+            label: "System & Tools",
+            prompt: win.pickLine([
+                "Configs, Network, System Analysis, and Clipboard — all your S.E.E.S. utilities are right here!",
+                "Need to adjust audio, display, Wi-Fi, or inspect processes? Let's dive into System & Tools!",
+                "All system terminals are online, Kotone. Which tool do you want to open?"
+            ])
+        },
+        {
+            id: "schedule",
+            label: "Schedule & Mail",
+            prompt: Notifications.unreadCount > 0
+                ? win.pickLine([
+                    "Heads up, Kotone — you've got " + Notifications.unreadCount + " unread notifications waiting, plus your calendar!",
+                    "Incoming transmissions! Check your Mail (" + Notifications.unreadCount + " unread) or review the Full Moon calendar!"
+                ])
+                : win.pickLine([
+                    "All quiet on the comms channel! Want to check your Mail inbox or the Calendar?",
+                    "Let's keep an eye on your notifications and how close we are to the next Full Moon!"
+                ])
+        },
+        {
+            id: "power",
+            label: "Power Options",
+            prompt: win.pickLine([
+                "Getting ready to call it a night, Kotone? You worked really hard today!",
+                "Wrapping up for now? Sleep, Restart, Shut Down, or Lock Screen — just say the word!",
+                "Taking a breather? Let me know how you'd like to power down the terminal."
+            ])
+        }
+    ]
+
+    readonly property var systemChoices: [
         {
             id: "audio",
             label: "Configs",
-            prompt: win.pickLine([
-                "Want to tweak the system configs? Volume, 144 Hz, power mode — it's all right here!",
-                "Opening the Configs terminal! Let's get your audio and display dialed in just right.",
-                "I've got all your system controls lined up in Configs. Take your time adjusting things!"
-            ])
-        },
-        {
-            id: "taskman",
-            label: "System Analysis",
-            prompt: win.pickLine([
-                "Running a deep scan on CPU, RAM, and your RTX 4050! Want to inspect running processes?",
-                "Let's check what's using your system resources — I've got full telemetry ready!",
-                "Opening System Analysis! Tell me if any rogue process needs to be shut down."
-            ])
+            prompt: "Adjust volume, per-app mixer, 144 Hz refresh rate, power mode, Dark Hour schedule, and keybinds!"
         },
         {
             id: "network",
             label: "Network & Bluetooth",
-            prompt: win.pickLine([
-                "I'm picking up strong wireless signals nearby! Want to check Wi-Fi, Bluetooth, or WARP?",
-                "Calibrating the comms link... Ready! Let's inspect your wireless and LAN connections.",
-                "All frequencies are clear! Shall we check Wi-Fi, Bluetooth, or your WARP tunnel?"
-            ])
+            prompt: "I'm picking up strong wireless signals nearby! Let's check Wi-Fi, Bluetooth, LAN, or Cloudflare WARP."
         },
+        {
+            id: "taskman",
+            label: "System Analysis",
+            prompt: "Running a deep scan on CPU, RAM, and GPU! Let's inspect active processes."
+        },
+        {
+            id: "clipboard",
+            label: "Clipboard & Memos",
+            prompt: "Opening your Clipboard Vault & Quick Memos — everything you copied is neatly organized!"
+        }
+    ]
+
+    readonly property var scheduleChoices: [
         {
             id: "mail",
             label: Notifications.unreadCount > 0
                 ? ("Check Mail (" + Notifications.unreadCount + ")")
                 : "Check Mail & Notifications",
             prompt: Notifications.unreadCount > 0
-                ? win.pickLine([
-                    "Ooh, you've got " + Notifications.unreadCount + " new messages waiting, Kotone! Want to read them?",
-                    "Incoming transmissions! There are " + Notifications.unreadCount + " unread notifications in your inbox!",
-                    "Heads up, Kotone — " + Notifications.unreadCount + " unread notifications just came through!"
-                ])
-                : win.pickLine([
-                    "All quiet on the comms channel — your inbox is totally clear right now!",
-                    "No new messages yet! I'll let you know the second anything pops up."
-                ])
+                ? ("You've got " + Notifications.unreadCount + " unread messages waiting in your inbox, Kotone!")
+                : "All quiet on the comms channel — your inbox is totally clear right now!"
         },
         {
             id: "calendar",
             label: "Check the Calendar",
-            prompt: win.pickLine([
-                "Let's check the calendar! Gotta keep an eye on how close we are to the next Full Moon.",
-                "Want to look over your schedule and notes? I'll pull up the calendar right away!",
-                "Checking the date and moon phase? Here, let's take a look together!"
-            ])
-        },
-        {
-            id: "power",
-            label: "Shut down options",
-            prompt: win.pickLine([
-                "Getting ready to call it a night, Kotone? You worked really hard today!",
-                "Oh, wrapping up for now? Just say the word and I'll power everything down safely.",
-                "Taking a breather? Let me know if you want to sleep, lock, or shut down!"
-            ])
+            prompt: "Let's check the calendar and your daily notes! Gotta keep an eye on the next Full Moon."
         }
     ]
 
     readonly property var powerChoices: [
-        { id: "shutdown", label: "Let's call it quits.",    prompt: "Alright! Goodnight, Kotone — I'll shut everything down nice and safely." },
-        { id: "restart",  label: "Let's start fresh.",      prompt: "Got it! A quick reboot should have everything running fresh again." },
-        { id: "sleep",    label: "Take a quick break.",     prompt: "Rest up for a bit! I'll keep everything tucked away until you're back." },
-        { id: "lock",     label: "Lock up for now.",        prompt: "Locking the terminal down! Nobody's getting past me while you're away." },
-        { id: "back",     label: "We're not done here.",    prompt: "Phew, still got more to do! Alright, what's our next move, leader?" }
+        { id: "sleep",    label: "Sleep",       prompt: "Rest up for a bit! I'll keep everything tucked away until you're back." },
+        { id: "restart",  label: "Restart",     prompt: "Got it! A quick reboot should have everything running fresh again." },
+        { id: "shutdown", label: "Shut Down",   prompt: "Alright! Goodnight, Kotone — I'll shut everything down nice and safely." },
+        { id: "lock",     label: "Lock Screen", prompt: "Locking the terminal down! Nobody's getting past me while you're away." }
     ]
 
-    readonly property var activeChoices: menuPage === "power" ? powerChoices : mainChoices
+    readonly property var activeChoices: {
+        if (menuPage === "system") return systemChoices;
+        if (menuPage === "schedule") return scheduleChoices;
+        if (menuPage === "power") return powerChoices;
+        return rootChoices;
+    }
+
     readonly property string activePrompt: {
-        if (subMode === "search") {
-            return "Go ahead and type — I'll stay right here while you look!";
-        }
-        if (subMode === "audio") {
-            return "Adjusting your volume, brightness, or devices? Take your time!";
-        }
+        if (subMode === "search") return "Go ahead and browse or search — I'll stay right here!";
+        if (subMode === "audio") return "Adjusting your configs? Take your time!";
         var list = activeChoices;
         if (currentIndex >= 0 && currentIndex < list.length) {
             return list[currentIndex].prompt;
@@ -140,31 +154,28 @@ Window {
 
     function openNow() {
         var geo = WindowHelper.activeScreenGeometry();
-        // Bottom-docked non-fullscreen overlay so Wallpaper Engine NEVER pauses & zero DWM flash!
-        var overlayH = Math.min(Math.round(geo.height * 0.72), 620);
+        // Non-fullscreen by 2px so Wallpaper Engine NEVER pauses while ribbon spans bottom-left -> top-right!
         win.x = geo.x;
+        win.y = geo.y + 2;
         win.width = geo.width;
-        win.height = overlayH;
-        win.y = geo.y + geo.height - overlayH;
+        win.height = geo.height - 2;
 
         allowAutoClose = false;
-        menuPage = "main";
+        menuPage = "root";
         currentIndex = 0;
+        savedRootIndex = 0;
         eyeFrame = 1;
         lineSeed = (lineSeed + 1) % 12;
 
-        fuukaGroup.slideX = -68;
-        fuukaGroup.opacity = 0.0;
-        kotoneGroup.slideX = 72;
-        kotoneGroup.opacity = 0.0;
-        dialogueBar.slideY = 44;
-        dialogueBar.opacity = 0.0;
-        choiceWrap.slideY = 22;
-        choiceWrap.opacity = 0.0;
+        fuukaGroup.slideX = -(fuukaGroup.width + 60);
+        kotoneGroup.slideX = kotoneGroup.width + 80;
+        dialogueBar.slideY = dialogueBar.height + 120;
+        choiceWrap.slideY = Math.max(win.height * 0.72, 620);
 
         win.show();
         win.raise();
         Sfx.play("hub_open");
+        seesBackdrop.playOpen();
         openAnim.restart();
         focusTimer.restart();
         graceTimer.restart();
@@ -172,47 +183,65 @@ Window {
         blinkSchedule.restart();
     }
 
+    function stepChoice(delta) {
+        var n = win.activeChoices.length;
+        if (n <= 0) return;
+        win.currentIndex = (win.currentIndex + delta + n) % n;
+        Sfx.play("cursor_menu");
+        if (delta > 0) seesBackdrop.spinRight();
+        else seesBackdrop.spinLeft();
+    }
+
+    function goBack() {
+        if (menuPage !== "root") {
+            Sfx.play("cancel");
+            seesBackdrop.spinLeft();
+            menuPage = "root";
+            currentIndex = savedRootIndex;
+            choiceSwapAnim.restart();
+        } else {
+            Sfx.play("cancel");
+            Shell.closeDialogueHub();
+        }
+    }
+
     function activateChoice(idx) {
         var list = activeChoices;
         if (idx < 0 || idx >= list.length) return;
         var item = list[idx];
 
-        if (menuPage === "main") {
-            Sfx.play("confirm_special");
+        if (menuPage === "root") {
+            savedRootIndex = idx;
             if (item.id === "search") {
+                Sfx.play("confirm_2");
+                seesBackdrop.spinRight();
                 Shell.openSearchFromDialogue("");
-            } else if (item.id === "audio") {
-                Shell.openAudioDisplayFromDialogue();
-            } else if (item.id === "taskman") {
-                Shell.openTaskManagerFromDialogue();
-            } else if (item.id === "network") {
-                Shell.openNetworkFromDialogue();
-            } else if (item.id === "mail") {
-                Shell.openMailFromDialogue();
-            } else if (item.id === "calendar") {
-                Shell.openCalendarFromDialogue();
-            } else if (item.id === "power") {
-                menuPage = "power";
+            } else if (item.id === "system" || item.id === "schedule" || item.id === "power") {
+                Sfx.play("confirm_1");
+                seesBackdrop.spinRight();
+                menuPage = item.id;
                 currentIndex = 0;
                 choiceSwapAnim.restart();
             }
-        } else {
-            if (item.id === "back") {
-                Sfx.play("cancel");
-                menuPage = "main";
-                currentIndex = 4;
-                choiceSwapAnim.restart();
-            } else {
-                Sfx.play("confirm_special");
-                Shell.closeDialogueHub();
-                AudioBackend.powerAction(item.id);
-            }
+            return;
         }
-    }
 
-    onCurrentIndexChanged: {
-        if (win.visible && win.isOpen && win.subMode === "") {
-            Sfx.play("cursor_dialogue");
+        if (menuPage === "system") {
+            Sfx.play("confirm_2");
+            seesBackdrop.spinRight();
+            if (item.id === "audio") Shell.openAudioDisplayFromDialogue();
+            else if (item.id === "network") Shell.openNetworkFromDialogue();
+            else if (item.id === "taskman") Shell.openTaskManagerFromDialogue();
+            else if (item.id === "clipboard") Shell.openClipboardFromDialogue();
+        } else if (menuPage === "schedule") {
+            Sfx.play("confirm_2");
+            seesBackdrop.spinRight();
+            if (item.id === "mail") Shell.openMailFromDialogue();
+            else if (item.id === "calendar") Shell.openCalendarFromDialogue();
+        } else if (menuPage === "power") {
+            Sfx.play("confirm_2");
+            Shell.closeDialogueHub();
+            AudioBackend.powerAction(item.id);
         }
     }
 
@@ -223,15 +252,15 @@ Window {
             allowAutoClose = false;
             blinkSchedule.stop();
             blinkSeq.stop();
-            Sfx.play("hub_close");
+            seesBackdrop.playClose();
             closeAnim.restart();
         }
     }
 
     onSubModeChanged: {
         if (subMode === "" && isOpen) {
-            // Sub-panel closed — smoothly re-focus Kotone & bring choice box back!
             allowAutoClose = false;
+            seesBackdrop.playOpen();
             choiceSwapAnim.restart();
             focusTimer.restart();
             graceTimer.restart();
@@ -242,8 +271,8 @@ Window {
         if (active && isOpen && subMode === "") {
             Shell.notifyDialogueActivated();
         }
-        // Don't dismiss Kotone while Search/Audio is open or while clicking sibling docks!
         if (!active && isOpen && allowAutoClose && subMode === "" && !Shell.mediaBladeHovered && !Shell.deviceDockHovered && !Shell.windowsDockHovered) {
+            Sfx.play("cancel");
             Shell.closeDialogueHub();
         }
     }
@@ -253,7 +282,7 @@ Window {
         interval: 35
         repeat: false
         onTriggered: {
-            if (win.isOpen) {
+            if (win.isOpen && win.subMode === "") {
                 WindowHelper.activateOverlay(win);
                 keyScope.forceActiveFocus();
                 Shell.notifyDialogueActivated();
@@ -299,35 +328,33 @@ Window {
         }
     }
 
-    // Fast asymmetric P3R whip-in
+    // Pure edge-to-edge OutQuint slides (ZERO opacity fades, punchy & smooth, 1.6x Motion speed!)
     ParallelAnimation {
         id: openAnim
-        NumberAnimation { target: fuukaGroup; property: "slideX"; to: 0; duration: 210; easing.type: Easing.OutExpo }
-        NumberAnimation { target: fuukaGroup; property: "opacity"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
-        NumberAnimation { target: kotoneGroup; property: "slideX"; to: 0; duration: 210; easing.type: Easing.OutExpo }
-        NumberAnimation { target: kotoneGroup; property: "opacity"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
-        NumberAnimation { target: dialogueBar; property: "slideY"; to: 0; duration: 190; easing.type: Easing.OutExpo }
-        NumberAnimation { target: dialogueBar; property: "opacity"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
-        NumberAnimation { target: choiceWrap; property: "slideY"; to: 0; duration: 220; easing.type: Easing.OutExpo }
-        NumberAnimation { target: choiceWrap; property: "opacity"; to: 1.0; duration: 160; easing.type: Easing.OutQuad }
+        NumberAnimation { target: fuukaGroup; property: "slideX"; to: 0; duration: Dat.Motion.ms(230); easing.type: Easing.OutQuint }
+        NumberAnimation { target: kotoneGroup; property: "slideX"; to: 0; duration: Dat.Motion.ms(230); easing.type: Easing.OutQuint }
+        NumberAnimation { target: dialogueBar; property: "slideY"; to: 0; duration: Dat.Motion.ms(215); easing.type: Easing.OutQuint }
+        NumberAnimation { target: choiceWrap; property: "slideY"; to: 0; duration: Dat.Motion.ms(240); easing.type: Easing.OutQuint }
     }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: choiceSwapAnim
-        NumberAnimation { target: choiceWrap; property: "slideY"; from: 12; to: 0; duration: 135; easing.type: Easing.OutExpo }
-        NumberAnimation { target: choiceWrap; property: "opacity"; from: 0.4; to: 1.0; duration: 115; easing.type: Easing.OutQuad }
+        target: choiceWrap
+        property: "slideY"
+        from: 26
+        to: 0
+        duration: Dat.Motion.ms(145)
+        easing.type: Easing.OutQuint
     }
 
+    // Reverse exit off exact edges (~30% faster than entrance); hides ONLY after everything is off-screen!
     SequentialAnimation {
         id: closeAnim
         ParallelAnimation {
-            NumberAnimation { target: fuukaGroup; property: "slideX"; to: -66; duration: 125; easing.type: Easing.InCubic }
-            NumberAnimation { target: fuukaGroup; property: "opacity"; to: 0.0; duration: 105 }
-            NumberAnimation { target: kotoneGroup; property: "slideX"; to: 70; duration: 125; easing.type: Easing.InCubic }
-            NumberAnimation { target: kotoneGroup; property: "opacity"; to: 0.0; duration: 105 }
-            NumberAnimation { target: dialogueBar; property: "slideY"; to: 44; duration: 125; easing.type: Easing.InCubic }
-            NumberAnimation { target: dialogueBar; property: "opacity"; to: 0.0; duration: 105 }
-            NumberAnimation { target: choiceWrap; property: "opacity"; to: 0.0; duration: 95 }
+            NumberAnimation { target: fuukaGroup; property: "slideX"; to: -(fuukaGroup.width + 60); duration: Dat.Motion.exitMs(210); easing.type: Easing.InCubic }
+            NumberAnimation { target: kotoneGroup; property: "slideX"; to: kotoneGroup.width + 80; duration: Dat.Motion.exitMs(210); easing.type: Easing.InCubic }
+            NumberAnimation { target: dialogueBar; property: "slideY"; to: dialogueBar.height + 120; duration: Dat.Motion.exitMs(200); easing.type: Easing.InCubic }
+            NumberAnimation { target: choiceWrap; property: "slideY"; to: Math.max(win.height * 0.72, 620); duration: Dat.Motion.exitMs(215); easing.type: Easing.InCubic }
         }
         ScriptAction {
             script: {
@@ -342,14 +369,32 @@ Window {
     // Transparent click-to-dismiss background (no dark fullscreen scrim!)
     MouseArea {
         anchors.fill: parent
-        onClicked: Shell.closeDialogueHub()
+        z: 0
+        onClicked: {
+            Sfx.play("cancel");
+            Shell.closeDialogueHub();
+        }
+    }
+
+    // ── Kinetic SEES Diagonal Ribbon + Pinwheel Circle Backdrop (BEHIND Fuuka, Kotone & Choice Box!) ──
+    Wid.SeesBackdrop {
+        id: seesBackdrop
+        anchors.fill: parent
+        z: 1
+        visible: win.subMode === ""
+        active: win.visible && win.isOpen && win.subMode === ""
+        circleCenterX: Math.round(win.width * 0.56)
+        circleCenterY: Math.round(win.height * 0.48)
+        circleRadius: Math.min(168, Math.round(win.height * 0.165))
+        ribbonThickness: Math.round(circleRadius * 1.12)
+        ribbonAngleDeg: -31
     }
 
     // ── Bottom-Left Official ATLUS Fuuka Yamagishi (SEES Combat Uniform + Headset Navigator!) ──
     Item {
         id: fuukaGroup
         visible: win.subMode === ""
-        readonly property real spriteH: Math.min(Math.round(win.height * 0.72), 430)
+        readonly property real spriteH: Math.min(Math.round(win.height * 0.44), 430)
         width: Math.round(spriteH * 1.016)
         height: spriteH
         anchors.left: parent.left
@@ -370,17 +415,17 @@ Window {
             cache: true
             layer.enabled: true
             layer.effect: MultiEffect {
-                // Authentic P3R choice-turn dim: subtly mutes Fuuka so Kotone + Choice Box pop!
                 brightness: -0.22
                 saturation: -0.18
             }
         }
     }
 
-    // ── Bottom-Right P5X Kotone Bustup (native-res crisp <=580px, flush to bottom-right edge!) ──
+    // ── Bottom-Right P5X Kotone Bustup (hides when Search takes over the full-screen Glass Shard plane!) ──
     Item {
         id: kotoneGroup
-        readonly property real spriteH: Math.min(Math.round(win.height * 0.96), 580)
+        visible: win.subMode !== "search"
+        readonly property real spriteH: Math.min(Math.round(win.height * 0.58), 580)
         readonly property real spriteW: Math.round(spriteH * (485.0 / 620.0))
         width: spriteW
         height: spriteH
@@ -416,7 +461,7 @@ Window {
         }
     }
 
-    // ── Bottom Official ATLUS PLG Dialogue Box ([9] + [10] + [5] + [7] + [2]) ──
+    // ── Bottom Official ATLUS PLG Dialogue Box ──
     Item {
         id: dialogueBar
         visible: win.subMode === ""
@@ -436,7 +481,6 @@ Window {
             onClicked: keyScope.forceActiveFocus()
         }
 
-        // Exact 192-vertex ATLUS barrel-curved dialogue box (subtly muted while Kotone's choices are active!)
         Image {
             anchors.fill: parent
             source: AssetsBaseUrl + "dialogue/dialogue_box_" + win.themeSuffix + ".png"
@@ -451,7 +495,7 @@ Window {
             }
         }
 
-        // Official ATLUS Asymmetric Speaker Nameplate ([5] + [7] + T_UI_Message_texture.png "T A L K")
+        // Official ATLUS Asymmetric Speaker Nameplate
         Item {
             x: -14
             y: -42
@@ -482,7 +526,6 @@ Window {
             }
         }
 
-        // Clean Dialogue Line (FeMC MsgSimpleUnselectedTextColor #FCF0F4, Official ATLUS Amrys-Medium)
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
@@ -502,7 +545,6 @@ Window {
             verticalAlignment: Text.AlignVCenter
         }
 
-        // Official ATLUS PLG [2] Advance Chevron (gated on win.visible for DWM alpha safety)
         Image {
             id: chevron
             anchors.right: parent.right
@@ -529,16 +571,16 @@ Window {
         }
     }
 
-    // ── Floating Official ATLUS PLG Choice Box (hides cleanly while Search/Audio is open beside Kotone) ──
+    // ── Floating Compact Official ATLUS PLG Choice Box (max 4 items — zero clipping!) ──
     Item {
         id: choiceWrap
         visible: win.subMode === ""
-        width: 500
-        height: Math.max(250, win.activeChoices.length * 44 + 104)
+        width: 480
+        height: Math.max(220, win.activeChoices.length * 46 + 106)
         anchors.right: kotoneGroup.left
-        anchors.rightMargin: -52
+        anchors.rightMargin: -48
         anchors.bottom: dialogueBar.top
-        anchors.bottomMargin: -42
+        anchors.bottomMargin: -28
         z: 6
 
         property real slideY: 22
@@ -549,7 +591,6 @@ Window {
             onClicked: keyScope.forceActiveFocus()
         }
 
-        // Exact 5-corner ATLUS pentagon choice box + sharp speech tail + FeMC Config.json colors!
         Image {
             anchors.fill: parent
             source: AssetsBaseUrl + "dialogue/choice_box_" + win.themeSuffix + ".png"
@@ -559,15 +600,42 @@ Window {
             cache: false
         }
 
+        // Sub-menu breadcrumb tag when inside a branch
+        Row {
+            visible: win.menuPage !== "root"
+            x: 62
+            y: 16
+            spacing: 6
+            z: 3
+
+            Wid.P3RKeycap {
+                keyText: "ESC"
+                capSize: 20
+                fontSize: 10
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                text: win.menuPage === "system" ? "SYSTEM & TOOLS"
+                    : (win.menuPage === "schedule" ? "SCHEDULE & MAIL" : "POWER OPTIONS")
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 11
+                font.weight: Font.Black
+                font.italic: true
+                font.letterSpacing: 1.0
+                color: Dat.Colors.brightPinkLight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
         Column {
             id: choiceCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.leftMargin: 58
-            anchors.rightMargin: 78
+            anchors.rightMargin: 76
             anchors.topMargin: 44
-            spacing: 4
+            spacing: 5
 
             Repeater {
                 model: win.activeChoices
@@ -577,18 +645,17 @@ Window {
                     required property int index
 
                     width: choiceCol.width
-                    height: 40
+                    height: 41
                     property bool isSelected: win.currentIndex === index
 
-                    // Exact in-game rounded blush-white pill with bright pink top accent stripe
                     Rectangle {
                         anchors.fill: parent
-                        radius: 4
+                        radius: 2
                         antialiasing: true
                         color: win.pillBg
                         clip: true
                         opacity: optRow.isSelected ? 1.0 : 0.0
-                        Behavior on opacity { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
+                        Behavior on opacity { NumberAnimation { duration: 85; easing.type: Easing.OutQuad } }
 
                         Rectangle {
                             anchors.top: parent.top
@@ -619,14 +686,22 @@ Window {
                         font.italic: true
                         elide: Text.ElideRight
                         color: optRow.isSelected ? win.pillTextSelected : win.choiceInk
-                        Behavior on color { ColorAnimation { duration: 85 } }
+                        Behavior on color { ColorAnimation { duration: 80 } }
                     }
 
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: win.currentIndex = optRow.index
+                        onEntered: {
+                            if (win.currentIndex !== optRow.index) {
+                                var dir = optRow.index > win.currentIndex ? 1 : -1;
+                                win.currentIndex = optRow.index;
+                                Sfx.play("cursor_menu");
+                                if (dir > 0) seesBackdrop.spinRight();
+                                else seesBackdrop.spinLeft();
+                            }
+                        }
                         onClicked: win.activateChoice(optRow.index)
                     }
                 }
@@ -634,7 +709,7 @@ Window {
         }
     }
 
-    // ── Keyboard Controller (Arrows + Enter + Esc + Instant Type-to-Search Handoff) ──
+    // ── Keyboard Controller (Arrows/WASD + Enter + Esc/C + Instant Type-to-Search Handoff) ──
     FocusScope {
         id: keyScope
         anchors.fill: parent
@@ -642,38 +717,26 @@ Window {
         z: 20
 
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape) {
-                if (win.menuPage === "power") {
-                    win.menuPage = "main";
-                    win.currentIndex = 3;
-                    choiceSwapAnim.restart();
-                } else {
-                    Shell.closeDialogueHub();
-                }
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_C || (event.key === Qt.Key_Backspace && win.menuPage !== "root")) {
+                win.goBack();
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Backspace && win.menuPage === "power") {
-                win.menuPage = "main";
-                win.currentIndex = 3;
-                choiceSwapAnim.restart();
+            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_W || event.key === Qt.Key_Backtab) {
+                win.stepChoice(-1);
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) {
-                var n = win.activeChoices.length;
-                win.currentIndex = (win.currentIndex - 1 + n) % n;
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab) {
-                var m = win.activeChoices.length;
-                win.currentIndex = (win.currentIndex + 1) % m;
+            } else if (event.key === Qt.Key_Down || event.key === Qt.Key_S || event.key === Qt.Key_Tab) {
+                win.stepChoice(1);
                 event.accepted = true;
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
                 win.activateChoice(win.currentIndex);
                 event.accepted = true;
             } else if (
-                win.menuPage === "main"
+                win.menuPage === "root"
                 && event.text
                 && event.text.length === 1
                 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
                 && /^[a-zA-Z0-9(=]$/.test(event.text)
             ) {
+                Sfx.play("confirm_2");
                 Shell.openSearchFromDialogue(event.text);
                 event.accepted = true;
             }

@@ -130,6 +130,7 @@ void ShellController::clearSearchInitialQuery() {
 
 void ShellController::closeSearchAppLaunched() {
     m_returnToDialogue = false;
+    if (m_searchFromDialogue) { m_searchFromDialogue = false; emit searchFromDialogueChanged(); }
     setDialogueSubMode(QString());
     if (m_searchAppOpen) { m_searchAppOpen = false; emit searchAppOpenChanged(); }
     if (m_dialogueHubOpen) { m_dialogueHubOpen = false; emit dialogueHubOpenChanged(); }
@@ -137,6 +138,7 @@ void ShellController::closeSearchAppLaunched() {
 
 void ShellController::openSearchWithQuery(const QString &query) {
     m_returnToDialogue = false;
+    if (m_searchFromDialogue) { m_searchFromDialogue = false; emit searchFromDialogueChanged(); }
     setDialogueSubMode(QString());
     m_searchInitialQuery = query;
     emit searchInitialQueryChanged();
@@ -145,6 +147,7 @@ void ShellController::openSearchWithQuery(const QString &query) {
 
 void ShellController::openSearchFromDialogue(const QString &query) {
     m_returnToDialogue = true;
+    if (!m_searchFromDialogue) { m_searchFromDialogue = true; emit searchFromDialogueChanged(); }
     setDialogueSubMode(QStringLiteral("search"));
     m_searchInitialQuery = query;
     emit searchInitialQueryChanged();
@@ -181,6 +184,12 @@ void ShellController::openTaskManagerFromDialogue() {
     setTaskManagerOpen(true);
 }
 
+void ShellController::openClipboardFromDialogue() {
+    m_returnToDialogue = true;
+    setDialogueSubMode(QString());
+    setClipboardOpen(true);
+}
+
 void ShellController::onModalClosedCompletely() {
     // Do not bounce back to DialogueHub if another modal (e.g. MonthlyCalendar) is currently open!
     if (m_searchAppOpen || m_calendarOpen || m_monthlyCalendarOpen ||
@@ -190,9 +199,11 @@ void ShellController::onModalClosedCompletely() {
     }
     if (m_returnToDialogue) {
         m_returnToDialogue = false;
+        if (m_searchFromDialogue) { m_searchFromDialogue = false; emit searchFromDialogueChanged(); }
         setDialogueSubMode(QString());
         if (!m_dialogueHubOpen) setDialogueHubOpen(true);
     } else {
+        if (m_searchFromDialogue) { m_searchFromDialogue = false; emit searchFromDialogueChanged(); }
         setDialogueSubMode(QString());
     }
 }
@@ -226,7 +237,12 @@ void ShellController::toggleDialogueHub() {
 }
 
 void ShellController::openDialogueHub() { m_returnToDialogue = false; setDialogueSubMode(QString()); setDialogueHubOpen(true); }
-void ShellController::closeDialogueHub() { m_returnToDialogue = false; setDialogueSubMode(QString()); setDialogueHubOpen(false); }
+void ShellController::closeDialogueHub() {
+    m_returnToDialogue = false;
+    if (m_searchFromDialogue) { m_searchFromDialogue = false; emit searchFromDialogueChanged(); }
+    setDialogueSubMode(QString());
+    setDialogueHubOpen(false);
+}
 void ShellController::toggleAudioDisplay() { if (!m_audioDisplayOpen) m_returnToDialogue = false; setAudioDisplayOpen(!m_audioDisplayOpen); }
 void ShellController::openAudioDisplay() { m_returnToDialogue = false; setAudioDisplayOpen(true); }
 void ShellController::closeAudioDisplay() { setAudioDisplayOpen(false); }

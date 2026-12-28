@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "../data" as Dat
+import "../widgets" as Wid
 
 // Phase 5F: Authentic FeMC Persona 3 Reload Full CONFIG Screen
 // - Giant angled rose-plum diagonal plane over dark translucent backdrop
@@ -398,7 +399,7 @@ Window {
             onPaint: {
                 var ctx = getContext("2d");
                 ctx.clearRect(0, 0, width, height);
-                var bodyH = height - 116;
+                var bodyH = height - 140;
                 ctx.fillStyle = win.planeFill;
                 ctx.beginPath();
                 ctx.moveTo(0, 0);
@@ -444,20 +445,22 @@ Window {
             }
         }
 
-        // 3b. Skewed P3R Category Tabs ([Q] ... [E])
+        // 3b. Skewed P3R Category Tabs (Authentic P3RKeycap [Q] ... [E])
         Row {
             x: Math.round(win.width * 0.08)
             y: 78
             spacing: 10
             z: 5
 
-            Text {
-                text: "[Q]"
-                font.family: Dat.Colors.fontUI
-                font.pixelSize: 12
-                font.weight: Font.Black
-                color: win.labelCream
+            Wid.P3RKeycap {
+                keyText: "Q"
+                capSize: 28
                 anchors.verticalCenter: parent.verticalCenter
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: win.switchTab(win.activeTab - 1)
+                }
             }
 
             Repeater {
@@ -495,13 +498,15 @@ Window {
                 }
             }
 
-            Text {
-                text: "[E]"
-                font.family: Dat.Colors.fontUI
-                font.pixelSize: 12
-                font.weight: Font.Black
-                color: win.labelCream
+            Wid.P3RKeycap {
+                keyText: "E"
+                capSize: 28
                 anchors.verticalCenter: parent.verticalCenter
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: win.switchTab(win.activeTab + 1)
+                }
             }
         }
 
@@ -511,7 +516,7 @@ Window {
             x: 0
             y: 124
             width: Math.round(win.width * 0.72)
-            height: win.height - 252
+            height: win.height - 276
             property real tabSlideX: 0
             transform: Translate { x: listFlick.tabSlideX }
 
@@ -1011,46 +1016,142 @@ Window {
             }
         }
 
-        // 5. Pure-White Bottom Footer Band with Giant Light-Gray "CONFIG" Typography!
+        // 5. Pure-White Bottom Footer Band with Oversized Italic "CONFIG" Watermark + Authentic P3R Guide Bar!
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: 116
+            height: 140
             color: "#FFFFFF"
             clip: true
 
+            // Oversized 228px bold-italic CONFIG watermark bleeding slightly past top & bottom edges (configs in game.png!)
             Text {
-                x: -10
-                y: -26
+                x: -18
+                y: -58
                 text: "CONFIG"
                 font.family: Dat.Colors.fontUI
-                font.pixelSize: 138
+                font.pixelSize: 228
                 font.weight: Font.Black
                 font.italic: true
-                font.letterSpacing: -4
+                font.letterSpacing: -8
                 color: win.footerText
             }
 
-            Text {
+            // Bottom-Right Authentic P3R Guide Assembly
+            Column {
                 anchors.right: parent.right
-                anchors.rightMargin: 42
-                y: 24
-                text: "Which do you want to change?"
-                font.family: Dat.Colors.fontDialogue
-                font.pixelSize: 22
-                font.italic: true
-                renderType: Text.NativeRendering
-                color: "#6A5C64"
-            }
+                anchors.rightMargin: 40
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
 
-            Rectangle {
-                anchors.right: parent.right
-                anchors.rightMargin: 36
-                y: 54
-                width: 340
-                height: 1.5
-                color: "#B4AAB0"
+                Text {
+                    anchors.right: parent.right
+                    text: "Which do you want to change?"
+                    font.family: Dat.Colors.fontDialogue
+                    font.pixelSize: 24
+                    font.weight: Font.Bold
+                    font.italic: true
+                    style: Text.Outline
+                    styleColor: win.pillDark
+                    renderType: Text.NativeRendering
+                    color: "#FFFFFF"
+                }
+
+                // Guide ─── rule
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    Text {
+                        text: "Guide"
+                        font.family: Dat.Colors.fontUI
+                        font.pixelSize: 12
+                        font.weight: Font.Black
+                        color: "#FFFFFF"
+                        style: Text.Outline
+                        styleColor: win.pillDark
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Rectangle {
+                        width: 440
+                        height: 2
+                        color: "#B4AAB0"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                // P3R Keycap Prompts: [A][D] Change · [Q][E] Tab · [C] Close · [H] Default Settings
+                Row {
+                    anchors.right: parent.right
+                    spacing: 16
+
+                    Row {
+                        spacing: 4
+                        Wid.P3RKeycap { keyText: "A"; capSize: 24; fontSize: 13 }
+                        Wid.P3RKeycap { keyText: "D"; capSize: 24; fontSize: 13 }
+                        Text {
+                            text: "Change"
+                            font.family: Dat.Colors.fontUI
+                            font.pixelSize: 15
+                            font.weight: Font.Black
+                            font.italic: true
+                            color: "#FFFFFF"
+                            style: Text.Outline
+                            styleColor: win.pillDark
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Row {
+                        spacing: 4
+                        Wid.P3RKeycap { keyText: "Q"; capSize: 24; fontSize: 13 }
+                        Wid.P3RKeycap { keyText: "E"; capSize: 24; fontSize: 13 }
+                        Text {
+                            text: "Tab"
+                            font.family: Dat.Colors.fontUI
+                            font.pixelSize: 15
+                            font.weight: Font.Black
+                            font.italic: true
+                            color: "#FFFFFF"
+                            style: Text.Outline
+                            styleColor: win.pillDark
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Row {
+                        spacing: 4
+                        Wid.P3RKeycap { keyText: "C"; capSize: 24; fontSize: 13 }
+                        Text {
+                            text: "Close"
+                            font.family: Dat.Colors.fontUI
+                            font.pixelSize: 15
+                            font.weight: Font.Black
+                            font.italic: true
+                            color: "#FFFFFF"
+                            style: Text.Outline
+                            styleColor: win.pillDark
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Row {
+                        spacing: 4
+                        Wid.P3RKeycap { keyText: "H"; capSize: 24; fontSize: 13 }
+                        Text {
+                            text: "Default Settings"
+                            font.family: Dat.Colors.fontUI
+                            font.pixelSize: 15
+                            font.weight: Font.Black
+                            font.italic: true
+                            color: "#FFFFFF"
+                            style: Text.Outline
+                            styleColor: win.pillDark
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
             }
 
             MouseArea {
@@ -1117,9 +1218,16 @@ Window {
                 return;
             }
 
-            if (event.key === Qt.Key_Escape) {
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_C) {
                 Sfx.play("cancel");
                 Shell.closeAudioDisplay();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_H) {
+                Sfx.play("confirm_2");
+                Shell.resetHotkeys();
+                Shell.setThemeMode("schedule");
+                Shell.setWipeDurationMs(390);
+                win.statusHint = "Restored default settings & keybinds!";
                 event.accepted = true;
             } else if (event.key === Qt.Key_Down || event.key === Qt.Key_S) {
                 win.activeRow = (win.activeRow + 1) % win.settingRows.length;

@@ -191,19 +191,19 @@ void ActiveWindowsBackend::openHiddenTrayIcons() {
     keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
 }
 
-void ActiveWindowsBackend::triggerMinimizeWipe(qint64 hwnd) {
+void ActiveWindowsBackend::triggerMinimizeWipe(qint64) {
     const QRect g = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->geometry() : QRect(0, 0, 1920, 1080);
-    emit wipeRequested(hwnd, g.x(), g.y(), g.width(), g.height(), false, ++m_seq, false, 0);
+    emit wipeRequested(0, g.x(), g.y(), g.width(), g.height(), false, ++m_seq, false, 0);
 }
 
-void ActiveWindowsBackend::triggerMaximizeWipe(qint64 hwnd) {
+void ActiveWindowsBackend::triggerMaximizeWipe(qint64) {
     const QRect g = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->geometry() : QRect(0, 0, 1920, 1080);
-    emit wipeRequested(hwnd, g.x(), g.y(), g.width(), g.height(), false, ++m_seq, false, 0);
+    emit wipeRequested(0, g.x(), g.y(), g.width(), g.height(), false, ++m_seq, false, 0);
 }
 
 void ActiveWindowsBackend::triggerUnmaximizeWipe(qint64 hwnd) {
     const QRect g = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->geometry() : QRect(0, 0, 1920, 1080);
-    emit wipeRequested(hwnd, g.x(), g.y(), g.width(), g.height(), false, ++m_seq, true, hwnd);
+    emit wipeRequested(0, g.x(), g.y(), g.width(), g.height(), false, ++m_seq, true, hwnd);
 }
 
 void ActiveWindowsBackend::triggerWindowBoundsWipe(qint64 hwndVal) {
@@ -212,7 +212,7 @@ void ActiveWindowsBackend::triggerWindowBoundsWipe(qint64 hwndVal) {
     RECT r{};
     if (!GetWindowRect(hwnd, &r)) return;
     const qreal dpr = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->devicePixelRatio() : 1.0;
-    emit wipeRequested(hwndVal, int(r.left / dpr), int(r.top / dpr), int((r.right - r.left) / dpr), int((r.bottom - r.top) / dpr), false, ++m_seq, false, 0);
+    emit wipeRequested(0, int(r.left / dpr), int(r.top / dpr), int((r.right - r.left) / dpr), int((r.bottom - r.top) / dpr), false, ++m_seq, false, 0);
 }
 
 void ActiveWindowsBackend::triggerFocusSwitchWipe(qint64 prevHwnd, qint64 nextHwnd) {
@@ -224,5 +224,5 @@ void ActiveWindowsBackend::triggerFocusSwitchWipe(qint64 prevHwnd, qint64 nextHw
     RECT r{};
     if (!GetWindowRect(ph, &r)) return;
     const qreal dpr = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->devicePixelRatio() : 1.0;
-    emit wipeRequested(prevHwnd, int(r.left / dpr), int(r.top / dpr), int((r.right - r.left) / dpr), int((r.bottom - r.top) / dpr), false, ++m_seq, true, nextHwnd);
+    emit wipeRequested(0, int(r.left / dpr), int(r.top / dpr), int((r.right - r.left) / dpr), int((r.bottom - r.top) / dpr), false, ++m_seq, true, nextHwnd);
 }

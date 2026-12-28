@@ -69,8 +69,7 @@ Window {
         win.y = geo.y + 12;
         win.clockNow = new Date();
 
-        hudRoot.slideX = -44;
-        hudRoot.opacity = 0.0;
+        hudRoot.slideX = -(win.width + 32);
 
         closeAnim.stop();
         win.show();
@@ -125,17 +124,23 @@ Window {
         }
     }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: openAnim
-        NumberAnimation { target: hudRoot; property: "slideX"; to: 0; duration: 200; easing.type: Easing.OutExpo }
-        NumberAnimation { target: hudRoot; property: "opacity"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
+        target: hudRoot
+        property: "slideX"
+        to: 0
+        duration: Dat.Motion.ms(220)
+        easing.type: Easing.OutQuint
     }
 
     SequentialAnimation {
         id: closeAnim
-        ParallelAnimation {
-            NumberAnimation { target: hudRoot; property: "slideX"; to: -40; duration: 130; easing.type: Easing.InCubic }
-            NumberAnimation { target: hudRoot; property: "opacity"; to: 0.0; duration: 115 }
+        NumberAnimation {
+            target: hudRoot
+            property: "slideX"
+            to: -(win.width + 32)
+            duration: Dat.Motion.exitMs(200)
+            easing.type: Easing.InCubic
         }
         ScriptAction {
             script: {
@@ -150,8 +155,7 @@ Window {
     Item {
         id: hudRoot
         anchors.fill: parent
-        opacity: 0.0
-        property real slideX: -44
+        property real slideX: -(win.width + 32)
         transform: Translate { x: hudRoot.slideX }
 
         // Hidden source texture for official ATLUS WEEKDAY / WEEKEND / DARKHOUR word-art

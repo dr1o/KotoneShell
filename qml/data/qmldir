@@ -1,3 +1,4 @@
 module data
 singleton Colors 1.0 Colors.qml
 singleton Time 1.0 Time.qml
+singleton Motion 1.0 Motion.qml

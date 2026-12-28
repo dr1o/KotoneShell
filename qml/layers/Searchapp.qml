@@ -1,11 +1,16 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import "../data" as Dat
+import "../widgets" as Wid
 
-// Phase 4B: Authentic FeMC Reloaded Universal Windows Search
-// - Uses pre-baked 2x HiDPI ATLUS PLG_UI_GenericSelect SELECT word-art, FeMC pink/cream paint splatters,
-//   FeMC T_UI_GenericSelect_texture gradient bar, and exact FeMC Config.json plum/pink tonal ramp
-// - Zero runtime Canvas overhead, non-fullscreen (Wallpaper Engine never pauses), Kotone stays bottom-right!
+// Phase B UI #2: Alt+Space Universal Search / P3R Camp Item Launcher
+// - Full-screen transparent canvas (height - 2px so Wallpaper Engine NEVER pauses!)
+// - Distinct Geometric Planes (NOT an all-screen pink wash — desktop stays visible outside!):
+//     1. Left Bright-Pink Table Plane (Q/E 5-tab P3R Item Table)
+//     2. Diagonal Divider Line (morphed from Alt+Q SEES circle/ribbon sweep)
+//     3. Right Charcoal-Grey Vector Plane + Kotone Glass Shards
+// - Opens in Keyboard-Only Browse Mode (Q/E tabs, Arrows/WASD list, P pin, Enter launch, / or Tab search)
 Window {
     id: win
 
@@ -16,38 +21,39 @@ Window {
 
     property bool isOpen: Shell.searchAppOpen
     property bool allowAutoClose: false
+    property bool searchMode: false
+    property int activeTab: 1 // 0=Pinned, 1=Apps, 2=Frequent, 3=Files, 4=Settings
     property var instantItems: []
     property var fileItems: []
     property var combinedItems: []
     property bool searchingFiles: false
+    property real morphProgress: 0.0
+    property real tabSlideDir: 1.0
+
+    readonly property var tabTitles: ["Pinned", "Apps", "Frequent", "Files", "Settings"]
 
     signal closedCompletely()
 
-    readonly property string themeSuffix: Dat.Colors.darkHour ? "dh" : "pink"
-    readonly property color inkPrimary: Dat.Colors.darkHour ? "#F0FCF6" : "#FCF0F4"
-    readonly property color inkSub: Dat.Colors.darkHour ? "#75E6B8" : "#D48AA8"
-    readonly property color pillBg: Dat.Colors.darkHour ? "#ECFDF5" : "#FFF1F8"
-    readonly property color inkDark: Dat.Colors.darkHour ? "#0A261D" : "#220015"
-    readonly property color inkAccent: Dat.Colors.darkHour ? "#1DB978" : "#E5467D"
-    readonly property color inputBg: Dat.Colors.darkHour ? "#CC09221A" : "#CC18020F"
-    readonly property color tileBg: Dat.Colors.darkHour ? "#123529" : "#34061C"
+    readonly property bool isDh: Dat.Colors.darkHour
+    readonly property color tablePink: Dat.Colors.brightPink
+    readonly property color charcoalPlane: isDh ? "#F0101A17" : "#F01E1B24"
+    readonly property color activeCyan: isDh ? "#4ADE80" : "#00F0FF"
+    readonly property color inkBlack: "#11040B"
+    readonly property color pillDark: isDh ? "#081C15" : "#18040E"
 
     function rebuildCombined() {
         var out = [];
-        var webTail = [];
-        for (var i = 0; i < instantItems.length; i++) {
-            var it = instantItems[i];
-            if (it.id && it.id.indexOf("web:") === 0) {
-                webTail.push(it);
-            } else {
-                out.push(it);
+        if (!searchMode) {
+            out = UniversalSearch.itemsForTab(activeTab);
+        } else {
+            var webTail = [];
+            for (var i = 0; i < instantItems.length; i++) {
+                var it = instantItems[i];
+                if (it.id && it.id.indexOf("web:") === 0) webTail.push(it);
+                else out.push(it);
             }
-        }
-        for (var j = 0; j < fileItems.length; j++) {
-            out.push(fileItems[j]);
-        }
-        for (var k = 0; k < webTail.length; k++) {
-            out.push(webTail[k]);
+            for (var j = 0; j < fileItems.length; j++) out.push(fileItems[j]);
+            for (var k = 0; k < webTail.length; k++) out.push(webTail[k]);
         }
         combinedItems = out;
         if (appList) {
@@ -56,14 +62,19 @@ Window {
         }
     }
 
-    function refreshSearch() {
+    function refreshList() {
+        if (!searchMode) {
+            searchingFiles = false;
+            fileDebounce.stop();
+            rebuildCombined();
+            if (appList && combinedItems.length > 0 && appList.currentIndex < 0) appList.currentIndex = 0;
+            return;
+        }
         var q = searchInput ? searchInput.text : "";
         instantItems = UniversalSearch.instantSearch(q);
         fileItems = [];
         rebuildCombined();
-        if (appList && combinedItems.length > 0) {
-            appList.currentIndex = 0;
-        }
+        if (appList && combinedItems.length > 0) appList.currentIndex = 0;
         if (q.trim().length >= 2) {
             searchingFiles = true;
             fileDebounce.restart();
@@ -73,34 +84,96 @@ Window {
         }
     }
 
+    function switchTab(delta) {
+        var next = (activeTab + delta + tabTitles.length) % tabTitles.length;
+        if (next === activeTab) return;
+        tabSlideDir = delta >= 0 ? 1.0 : -1.0;
+        activeTab = next;
+        searchMode = false;
+        searchInput.text = "";
+        Sfx.play("cursor_menu");
+        refreshList();
+        if (appList && combinedItems.length > 0) appList.currentIndex = 0;
+        tabSlideAnim.restart();
+        keyScope.forceActiveFocus();
+    }
+
+    function enterSearchMode() {
+        if (!searchMode) {
+            searchMode = true;
+            Sfx.play("confirm_1");
+            refreshList();
+        }
+        searchInput.forceActiveFocus();
+        searchInput.cursorPosition = searchInput.text.length;
+    }
+
+    function exitSearchMode() {
+        searchMode = false;
+        searchInput.text = "";
+        Sfx.play("cancel");
+        refreshList();
+        keyScope.forceActiveFocus();
+    }
+
+    function togglePinCurrent() {
+        if (!combinedItems || appList.currentIndex < 0 || appList.currentIndex >= combinedItems.length) return;
+        var item = combinedItems[appList.currentIndex];
+        if (!item || !item.id || item.id.indexOf("calc:") === 0 || item.id.indexOf("web:") === 0) return;
+        UniversalSearch.togglePin(item);
+        Sfx.play("confirm_1");
+        var keepIdx = appList.currentIndex;
+        refreshList();
+        if (combinedItems.length > 0) {
+            appList.currentIndex = Math.min(keepIdx, combinedItems.length - 1);
+        }
+    }
+
     function executeCurrent(revealFolder) {
         if (combinedItems.length > 0 && appList.currentIndex >= 0 && appList.currentIndex < combinedItems.length) {
             var item = combinedItems[appList.currentIndex];
-            Sfx.play("confirm_1");
+            Sfx.play("confirm_2");
             Shell.closeSearchAppLaunched();
             UniversalSearch.execute(item.id, Boolean(revealFolder));
         }
     }
 
+    function moveSelection(delta) {
+        if (combinedItems.length === 0) return;
+        var next = Math.max(0, Math.min(combinedItems.length - 1, appList.currentIndex + delta));
+        if (next !== appList.currentIndex) {
+            appList.currentIndex = next;
+            appList.positionViewAtIndex(next, ListView.Contain);
+            Sfx.play("cursor_menu");
+        }
+    }
+
     function openNow() {
         var geo = WindowHelper.activeScreenGeometry();
-        // Tight non-fullscreen window on the left (Wallpaper Engine never pauses; Kotone stays bottom-right!)
-        var winW = 556;
-        var winH = Math.min(geo.height - 44, 764);
-        win.x = geo.x + 22;
-        win.y = geo.y + Math.round((geo.height - winH) * 0.5);
-        win.width = winW;
-        win.height = winH;
+        // Full-screen transparent canvas (height - 2px so Wallpaper Engine never pauses)
+        win.x = geo.x;
+        win.y = geo.y + 2;
+        win.width = geo.width;
+        win.height = geo.height - 2;
 
         allowAutoClose = false;
         var initQ = Shell.searchInitialQuery || "";
         Shell.clearSearchInitialQuery();
-        searchInput.text = initQ;
-        searchInput.cursorPosition = initQ.length;
-        refreshSearch();
 
-        panelSlide.x = -540;
-        panelSlide.opacity = 0.0;
+        if (initQ.length > 0) {
+            searchMode = true;
+            searchInput.text = initQ;
+            searchInput.cursorPosition = initQ.length;
+        } else {
+            searchMode = false;
+            searchInput.text = "";
+            // Default to Pinned if user has pins, otherwise Apps
+            var pinned = UniversalSearch.itemsForTab(0);
+            activeTab = (pinned && pinned.length > 0) ? 0 : 1;
+        }
+
+        refreshList();
+        morphProgress = 0.0;
 
         win.show();
         win.raise();
@@ -117,13 +190,13 @@ Window {
         } else {
             allowAutoClose = false;
             fileDebounce.stop();
-            Sfx.play("search_close");
             closeAnim.restart();
         }
     }
 
     onActiveChanged: {
         if (!active && isOpen && allowAutoClose) {
+            Sfx.play("cancel");
             Shell.closeSearchApp();
         }
     }
@@ -131,14 +204,14 @@ Window {
     Connections {
         target: AppScanner
         function onAppsChanged() {
-            if (win.isOpen) win.refreshSearch();
+            if (win.isOpen) win.refreshList();
         }
     }
 
     Connections {
         target: UniversalSearch
         function onFileResultsReady(query, items) {
-            if (!win.isOpen) return;
+            if (!win.isOpen || !win.searchMode) return;
             if ((searchInput ? searchInput.text.trim() : "") !== query) return;
             win.searchingFiles = false;
             win.fileItems = items || [];
@@ -151,7 +224,7 @@ Window {
         interval: 135
         repeat: false
         onTriggered: {
-            if (win.isOpen && searchInput) {
+            if (win.isOpen && win.searchMode && searchInput) {
                 UniversalSearch.searchFilesAsync(searchInput.text);
             }
         }
@@ -164,8 +237,12 @@ Window {
         onTriggered: {
             if (win.isOpen) {
                 WindowHelper.activateOverlay(win);
-                searchInput.forceActiveFocus();
-                searchInput.cursorPosition = searchInput.text.length;
+                if (win.searchMode) {
+                    searchInput.forceActiveFocus();
+                    searchInput.cursorPosition = searchInput.text.length;
+                } else {
+                    keyScope.forceActiveFocus();
+                }
             }
         }
     }
@@ -179,17 +256,25 @@ Window {
         }
     }
 
-    ParallelAnimation {
+    // Snappy P3R diagonal sweep -> splits into Left Pink Table + Diagonal Divider + Right Charcoal Kotone plane
+    NumberAnimation {
         id: openAnim
-        NumberAnimation { target: panelSlide; property: "x"; from: -540; to: 0; duration: 205; easing.type: Easing.OutExpo }
-        NumberAnimation { target: panelSlide; property: "opacity"; from: 0.0; to: 1.0; duration: 145; easing.type: Easing.OutCubic }
+        target: win
+        property: "morphProgress"
+        from: 0.0
+        to: 1.0
+        duration: 245
+        easing.type: Easing.OutExpo
     }
 
     SequentialAnimation {
         id: closeAnim
-        ParallelAnimation {
-            NumberAnimation { target: panelSlide; property: "x"; to: -540; duration: 130; easing.type: Easing.InCubic }
-            NumberAnimation { target: panelSlide; property: "opacity"; to: 0.0; duration: 115 }
+        NumberAnimation {
+            target: win
+            property: "morphProgress"
+            to: 0.0
+            duration: 145
+            easing.type: Easing.InCubic
         }
         ScriptAction {
             script: {
@@ -201,295 +286,345 @@ Window {
         }
     }
 
-    Item {
-        id: panelSlide
+    // Click transparent desktop outside the two planes to dismiss
+    MouseArea {
         anchors.fill: parent
-        x: -540
+        z: 0
+        onClicked: {
+            Sfx.play("cancel");
+            Shell.closeSearchApp();
+        }
+    }
+
+    // =========================================================================
+    // PLANE 1: LEFT BRIGHT-PINK P3R CAMP ITEM TABLE (ONLY left ~48% of screen!)
+    // =========================================================================
+    Item {
+        id: leftPlane
+        x: Math.round(win.width * 0.03)
+        y: Math.round(win.height * 0.05)
+        width: Math.min(Math.round(win.width * 0.45), 820)
+        height: Math.round(win.height * 0.90)
+        opacity: Math.min(1.0, win.morphProgress * 1.35)
+        z: 3
+        transform: Translate { x: (1.0 - win.morphProgress) * -120 }
 
         MouseArea {
             anchors.fill: parent
-            onClicked: searchInput.forceActiveFocus()
+            onClicked: {
+                if (win.searchMode) searchInput.forceActiveFocus();
+                else keyScope.forceActiveFocus();
+            }
         }
 
-        // 1. Pre-baked 2x HiDPI ATLUS Angled Plum Panel (clean — no redundant bottom SELECT!)
-        Image {
-            id: bgPanel
+        // Sharp Angled Bright-Pink Vector Table Backdrop (desktop stays visible outside!)
+        Shape {
             anchors.fill: parent
-            source: AssetsBaseUrl + "search/search_panel_" + win.themeSuffix + ".png"
-            fillMode: Image.Stretch
-            smooth: true
-            mipmap: true
-            cache: false
+            antialiasing: true
+            vendorExtensionsEnabled: false
+
+            // Hard dark-plum drop offset slab for crisp P3R separation
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: win.pillDark
+                startX: 16; startY: 16
+                PathLine { x: leftPlane.width + 8; y: 16 }
+                PathLine { x: leftPlane.width - 54; y: leftPlane.height + 10 }
+                PathLine { x: 8; y: leftPlane.height + 10 }
+                PathLine { x: 16; y: 16 }
+            }
+
+            // Solid bright pink table polygon
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: win.tablePink
+                startX: 6; startY: 0
+                PathLine { x: leftPlane.width; y: 0 }
+                PathLine { x: leftPlane.width - 62; y: leftPlane.height }
+                PathLine { x: 0; y: leftPlane.height }
+                PathLine { x: 6; y: 0 }
+            }
         }
 
-        // 1b. Live 60fps Dual-Layered P3R Liquid Wave Drift along the bottom interior (0% CPU/GPU when closed!)
+        // Top Pure-White P3R Header Band (< [Q]  Tab Title + Dots  [E] >)
         Item {
-            id: waveClip
-            x: 24
-            y: parent.height - 148
-            width: parent.width - 54
-            height: 132
-            clip: true
-            z: 2
-            transform: Matrix4x4 {
-                matrix: Qt.matrix4x4(1, -0.025, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-            }
-
-            // Back slower wave ribbon (drifts right)
-            Item {
-                id: waveBack
-                y: 8
-                width: 1024
-                height: 124
-                opacity: 0.72
-                property real shiftX: 0
-                transform: Translate { x: waveBack.shiftX }
-
-                NumberAnimation on shiftX {
-                    running: win.visible && win.isOpen
-                    from: -512
-                    to: 0
-                    duration: 5400
-                    loops: Animation.Infinite
-                }
-
-                Image {
-                    x: 0; width: 512; height: 124
-                    source: AssetsBaseUrl + "search/wave_ribbon_" + win.themeSuffix + ".png"
-                    fillMode: Image.Stretch; smooth: true; cache: false
-                }
-                Image {
-                    x: 512; width: 512; height: 124
-                    source: AssetsBaseUrl + "search/wave_ribbon_" + win.themeSuffix + ".png"
-                    fillMode: Image.Stretch; smooth: true; cache: false
-                }
-            }
-
-            // Front slightly faster counter-drifting wave ribbon (drifts left)
-            Item {
-                id: waveFront
-                y: 26
-                width: 1024
-                height: 112
-                opacity: 0.92
-                property real shiftX: 0
-                transform: Translate { x: waveFront.shiftX }
-
-                NumberAnimation on shiftX {
-                    running: win.visible && win.isOpen
-                    from: 0
-                    to: -512
-                    duration: 3800
-                    loops: Animation.Infinite
-                }
-
-                Image {
-                    x: 0; width: 512; height: 112
-                    source: AssetsBaseUrl + "search/wave_ribbon_" + win.themeSuffix + ".png"
-                    fillMode: Image.Stretch; smooth: true; cache: false
-                }
-                Image {
-                    x: 512; width: 512; height: 112
-                    source: AssetsBaseUrl + "search/wave_ribbon_" + win.themeSuffix + ".png"
-                    fillMode: Image.Stretch; smooth: true; cache: false
-                }
-            }
-        }
-
-        // 2. Official ATLUS PLG_UI_GenericSelect [4]+[5] "SELECT" Word-Art breaking out top-left!
-        Image {
-            id: selectHeader
-            x: 18
-            y: 4
-            width: 230
-            height: 56
-            source: AssetsBaseUrl + "search/search_header_" + win.themeSuffix + ".png"
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-            mipmap: true
-            cache: false
+            id: headerBand
+            x: 6
+            y: 0
+            width: leftPlane.width - 6
+            height: 92
             z: 5
-        }
 
-        // 3. Sleek Skewed Content Column (matches the exact trapezoid slope of search_panel!)
-        Item {
-            id: contentArea
-            x: 34
-            y: 62
-            width: parent.width - 68
-            height: parent.height - 84
-            clip: true
-            z: 3
+            Shape {
+                anchors.fill: parent
+                antialiasing: true
+                vendorExtensionsEnabled: false
+                ShapePath {
+                    strokeWidth: 0
+                    strokeColor: "transparent"
+                    fillColor: "#FFFFFF"
+                    startX: 0; startY: 0
+                    PathLine { x: headerBand.width; y: 0 }
+                    PathLine { x: headerBand.width - 6; y: headerBand.height }
+                    PathLine { x: 0; y: headerBand.height - 6 }
+                    PathLine { x: 0; y: 0 }
+                }
+            }
 
-            // Integrated P3R Search Bar (deep tinted plum + FeMC gradient bar underline!)
-            Item {
-                id: inputWrap
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: 12
-                anchors.rightMargin: 14
-                height: 46
+            // Faint oversized "ITEM" / "LAUNCH" watermark inside header band
+            Text {
+                x: 18
+                y: -14
+                text: win.searchMode ? "SEARCH" : "LAUNCH"
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 64
+                font.weight: Font.Black
+                font.italic: true
+                color: "#14000000"
+            }
 
-                Rectangle {
-                    anchors.fill: parent
-                    color: win.inputBg
-                    antialiasing: true
+            // Centered < [Q]   Title + Dots   [E] >
+            Row {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -2
+                spacing: 16
+
+                // Left Chevron + [Q] Keycap
+                Row {
+                    spacing: 6
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        text: "‹"
+                        font.family: Dat.Colors.fontUI
+                        font.pixelSize: 28
+                        font.weight: Font.Bold
+                        color: win.activeCyan
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Wid.P3RKeycap {
+                        keyText: "Q"
+                        capSize: 30
+                        anchors.verticalCenter: parent.verticalCenter
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.switchTab(-1)
+                        }
+                    }
                 }
 
-                // FeMC's real T_UI_GenericSelect_texture pink/magenta gradient bar along the bottom!
-                Image {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 3
-                    source: AssetsBaseUrl + "search/select_bar_" + win.themeSuffix + ".png"
-                    fillMode: Image.Stretch
-                    smooth: true
-                    cache: false
+                // Active Tab Name + 5 Dot Indicators
+                Column {
+                    width: 220
+                    spacing: 6
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: win.searchMode ? "Universal Search" : win.tabTitles[win.activeTab]
+                        font.family: Dat.Colors.fontDialogue
+                        font.pixelSize: 24
+                        font.weight: Font.Bold
+                        renderType: Text.NativeRendering
+                        color: win.inkBlack
+                    }
+
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 9
+                        Repeater {
+                            model: win.tabTitles.length
+                            delegate: Rectangle {
+                                required property int index
+                                width: (!win.searchMode && win.activeTab === index) ? 10 : 7
+                                height: width
+                                radius: width * 0.5
+                                color: (!win.searchMode && win.activeTab === index) ? win.tablePink : "#B4A8B0"
+                                border.color: (!win.searchMode && win.activeTab === index) ? win.inkBlack : "transparent"
+                                border.width: 1.5
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                    }
+                }
+
+                // [E] Keycap + Right Chevron
+                Row {
+                    spacing: 6
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Wid.P3RKeycap {
+                        keyText: "E"
+                        capSize: 30
+                        anchors.verticalCenter: parent.verticalCenter
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.switchTab(1)
+                        }
+                    }
+                    Text {
+                        text: "›"
+                        font.family: Dat.Colors.fontUI
+                        font.pixelSize: 28
+                        font.weight: Font.Bold
+                        color: win.activeCyan
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+        }
+
+        // Inline Search Bar (compact prompt in Browse Mode; active dark-plum input in Search Mode)
+        Item {
+            id: searchBarWrap
+            x: 24
+            y: headerBand.height + 10
+            width: leftPlane.width - 64
+            height: 40
+            z: 5
+
+            Rectangle {
+                anchors.fill: parent
+                color: win.searchMode ? win.pillDark : "#3618040E"
+                border.color: win.searchMode ? win.activeCyan : "#55FFFFFF"
+                border.width: win.searchMode ? 2 : 1
+            }
+
+            Row {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 10
+
+                Wid.P3RKeycap {
+                    keyText: "/"
+                    capSize: 22
+                    fontSize: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !win.searchMode
                 }
 
                 Text {
-                    id: searchGlyph
-                    anchors.left: parent.left
-                    anchors.leftMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
                     text: "\ue721"
                     font.family: Dat.Colors.fontIcons
-                    font.pixelSize: 16
-                    color: win.inkAccent
+                    font.pixelSize: 15
+                    color: win.searchMode ? win.activeCyan : "#FFFFFF"
+                    anchors.verticalCenter: parent.verticalCenter
                 }
 
                 TextInput {
                     id: searchInput
-                    anchors.left: searchGlyph.right
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 12
-                    color: win.inkPrimary
-                    selectionColor: win.inkAccent
-                    selectedTextColor: win.inkDark
+                    width: parent.width - 54
+                    height: parent.height
                     verticalAlignment: TextInput.AlignVCenter
+                    color: "#FFFFFF"
+                    selectionColor: win.activeCyan
+                    selectedTextColor: win.inkBlack
                     font.family: Dat.Colors.fontUI
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 15
+                    font.weight: Font.Bold
                     clip: true
 
                     Text {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
-                        text: "Search apps, files, settings, math..."
-                        color: "#77FCF0F4"
+                        text: win.searchMode
+                            ? "Type app, file, setting, math, URL, or > cmd..."
+                            : "Press / or Tab to filter globally..."
+                        color: win.searchMode ? "#88FFFFFF" : "#DDFFFFFF"
                         font.family: Dat.Colors.fontUI
-                        font.pixelSize: 14
+                        font.pixelSize: 13
                         font.italic: true
                         visible: searchInput.text === ""
                     }
 
-                    onTextChanged: win.refreshSearch()
+                    onActiveFocusChanged: {
+                        if (activeFocus && !win.searchMode) {
+                            win.searchMode = true;
+                            win.refreshList();
+                        }
+                    }
+
+                    onTextChanged: {
+                        if (win.searchMode) win.refreshList();
+                    }
+
                     onAccepted: win.executeCurrent(false)
 
-                    Keys.onEscapePressed: Shell.closeSearchApp()
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                            if (event.modifiers & Qt.ControlModifier) {
-                                win.executeCurrent(true);
-                                event.accepted = true;
-                            }
-                        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) {
-                            if (win.combinedItems.length > 0) {
-                                appList.currentIndex = Math.max(0, appList.currentIndex - 1);
-                                appList.positionViewAtIndex(appList.currentIndex, ListView.Contain);
-                            }
+                        if (event.key === Qt.Key_Escape) {
+                            win.exitSearchMode();
                             event.accepted = true;
-                        } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab) {
-                            if (win.combinedItems.length > 0) {
-                                appList.currentIndex = Math.min(win.combinedItems.length - 1, appList.currentIndex + 1);
-                                appList.positionViewAtIndex(appList.currentIndex, ListView.Contain);
-                            }
+                        } else if (event.key === Qt.Key_Up) {
+                            win.moveSelection(-1);
                             event.accepted = true;
-                        } else if (event.key === Qt.Key_PageUp) {
-                            if (win.combinedItems.length > 0) {
-                                appList.currentIndex = Math.max(0, appList.currentIndex - 6);
-                                appList.positionViewAtIndex(appList.currentIndex, ListView.Contain);
-                            }
+                        } else if (event.key === Qt.Key_Down) {
+                            win.moveSelection(1);
                             event.accepted = true;
-                        } else if (event.key === Qt.Key_PageDown) {
-                            if (win.combinedItems.length > 0) {
-                                appList.currentIndex = Math.min(win.combinedItems.length - 1, appList.currentIndex + 6);
-                                appList.positionViewAtIndex(appList.currentIndex, ListView.Contain);
-                            }
+                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) &&
+                                   (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier))) {
+                            win.executeCurrent(true);
                             event.accepted = true;
                         }
                     }
                 }
             }
+        }
 
-            // Results List — pure inversion selection with FeMC's real gradient bar top stripe!
+        // P3R Item Table List + Tilted Scrollbar
+        Item {
+            id: listRegion
+            x: 16
+            y: searchBarWrap.y + searchBarWrap.height + 10
+            width: leftPlane.width - 68
+            height: leftPlane.height - y - 128
+            clip: true
+            z: 4
+
+            property real slideX: 0
+            transform: Translate { x: listRegion.slideX }
+
+            ParallelAnimation {
+                id: tabSlideAnim
+                NumberAnimation { target: listRegion; property: "slideX"; from: win.tabSlideDir * 36; to: 0; duration: 165; easing.type: Easing.OutExpo }
+                NumberAnimation { target: listRegion; property: "opacity"; from: 0.35; to: 1.0; duration: 135; easing.type: Easing.OutQuad }
+            }
+
             ListView {
                 id: appList
-                anchors.top: inputWrap.bottom
-                anchors.topMargin: 10
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.leftMargin: 8
-                anchors.rightMargin: 10
+                anchors.fill: parent
+                anchors.rightMargin: 22
                 clip: true
                 currentIndex: 0
-                spacing: 2
+                spacing: 3
                 boundsBehavior: Flickable.StopAtBounds
-                highlightMoveDuration: 80
                 model: win.combinedItems
 
-                ScrollBar.vertical: ScrollBar {
-                    policy: ScrollBar.AsNeeded
-                    width: 4
-                    contentItem: Rectangle {
-                        implicitWidth: 4
-                        color: win.inkAccent
-                        radius: 2
-                    }
-                }
-
                 delegate: Item {
-                    id: delegateRoot
+                    id: rowDel
                     required property var modelData
                     required property int index
 
-                    width: appList.width - 8
-                    height: 60
+                    width: appList.width
+                    height: 48
                     property bool isActive: appList.currentIndex === index
-                    property string cat: modelData.category || "APP"
-                    property color catColor: {
-                        if (cat === "CALC") return "#F5D822";
-                        if (cat === "SYS") return Dat.Colors.darkHour ? "#64FFBE" : "#FF85B3";
-                        if (cat === "WEB") return Dat.Colors.darkHour ? "#1DB978" : "#FF5895";
-                        if (cat === "FILE" || cat === "DIR") return "#E6B3FF";
-                        return win.inkAccent;
-                    }
 
-                    // Inverted blush-white selection pill with FeMC's real gradient bar top stripe!
+                    // Crisp White + Electric Cyan Top-Edge Active Highlight Bar (matching item inspiration.png!)
                     Rectangle {
                         anchors.fill: parent
-                        radius: 3
-                        antialiasing: true
-                        color: win.pillBg
-                        clip: true
-                        opacity: delegateRoot.isActive ? 1.0 : 0.0
-                        Behavior on opacity { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        color: "#FFFFFF"
+                        visible: rowDel.isActive
 
-                        Image {
+                        Rectangle {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
                             height: 4
-                            source: AssetsBaseUrl + "search/select_bar_" + win.themeSuffix + ".png"
-                            fillMode: Image.Stretch
-                            smooth: true
-                            cache: false
+                            color: win.activeCyan
                         }
                     }
 
@@ -499,30 +634,28 @@ Window {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        // Icon Tile (tinted plum instead of neutral gray)
+                        // Skewed App Icon Badge
                         Item {
-                            width: 38
+                            width: 34
                             height: parent.height
 
                             Rectangle {
                                 anchors.centerIn: parent
-                                width: 38
-                                height: 38
-                                radius: 3
-                                antialiasing: true
-                                color: delegateRoot.isActive ? win.inkAccent : win.tileBg
-                                border.color: delegateRoot.isActive ? win.inkDark : "#38FA508B"
+                                width: 32
+                                height: 32
+                                color: rowDel.isActive ? win.pillDark : "#3818040E"
+                                border.color: rowDel.isActive ? win.activeCyan : "#55FFFFFF"
                                 border.width: 1
 
                                 Image {
-                                    id: appIconImg
+                                    id: appIco
                                     anchors.fill: parent
-                                    anchors.margins: 4
-                                    source: (delegateRoot.modelData.hasIcon && delegateRoot.modelData.iconId)
-                                        ? ("image://appicon/" + delegateRoot.modelData.iconId)
+                                    anchors.margins: 3
+                                    source: (rowDel.modelData.hasIcon && rowDel.modelData.iconId)
+                                        ? ("image://appicon/" + rowDel.modelData.iconId)
                                         : ""
-                                    sourceSize.width: 48
-                                    sourceSize.height: 48
+                                    sourceSize.width: 40
+                                    sourceSize.height: 40
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
                                     visible: status === Image.Ready && implicitWidth > 2
@@ -530,93 +663,432 @@ Window {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: delegateRoot.modelData.glyph
-                                        ? delegateRoot.modelData.glyph
-                                        : (delegateRoot.modelData.name ? delegateRoot.modelData.name.charAt(0).toUpperCase() : "?")
-                                    font.family: delegateRoot.modelData.glyph ? Dat.Colors.fontIcons : Dat.Colors.fontUI
-                                    font.pixelSize: delegateRoot.modelData.glyph ? 18 : 18
-                                    font.bold: !delegateRoot.modelData.glyph
+                                    text: rowDel.modelData.glyph
+                                        ? rowDel.modelData.glyph
+                                        : (rowDel.modelData.name ? rowDel.modelData.name.charAt(0).toUpperCase() : "?")
+                                    font.family: rowDel.modelData.glyph ? Dat.Colors.fontIcons : Dat.Colors.fontUI
+                                    font.pixelSize: 16
+                                    font.bold: !rowDel.modelData.glyph
                                     color: "#FFFFFF"
-                                    visible: !appIconImg.visible
+                                    visible: !appIco.visible
                                 }
                             }
                         }
 
-                        // Name + Subtitle
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 1
-                            width: parent.width - 104
-
-                            Text {
-                                text: delegateRoot.modelData.name || ""
-                                font.family: Dat.Colors.fontUI
-                                font.pixelSize: 15
-                                font.weight: Font.Bold
-                                font.italic: delegateRoot.isActive
-                                elide: Text.ElideRight
-                                width: parent.width
-                                color: delegateRoot.isActive ? win.inkDark : win.inkPrimary
-                            }
-
-                            Text {
-                                text: delegateRoot.modelData.subtitle || ""
-                                font.family: Dat.Colors.fontUI
-                                font.pixelSize: 11
-                                elide: Text.ElideMiddle
-                                width: parent.width
-                                color: delegateRoot.isActive ? win.inkAccent : win.inkSub
-                            }
-                        }
-
-                        // Clean Category Tag (same tonal ramp)
+                        // Item Title
                         Text {
+                            width: parent.width - 134
                             anchors.verticalCenter: parent.verticalCenter
-                            text: delegateRoot.cat
-                            font.family: Dat.Colors.fontUI
-                            font.pixelSize: 10
-                            font.weight: Font.Bold
-                            font.italic: true
-                            color: delegateRoot.isActive ? win.inkAccent : delegateRoot.catColor
-                            opacity: delegateRoot.isActive ? 1.0 : 0.72
-                            width: 36
-                            horizontalAlignment: Text.AlignRight
+                            text: (rowDel.modelData.pinned ? "★ " : "") + (rowDel.modelData.name || "")
+                            font.family: Dat.Colors.fontDialogue
+                            font.pixelSize: 20
+                            font.weight: rowDel.isActive ? Font.Bold : Font.DemiBold
+                            elide: Text.ElideRight
+                            renderType: Text.NativeRendering
+                            color: rowDel.isActive ? win.inkBlack : "#FFFFFF"
                         }
-                    }
 
-                    // Subtle rose hairline divider between unselected rows
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        height: 1
-                        color: win.inkAccent
-                        opacity: delegateRoot.isActive ? 0.0 : 0.14
+                        // Right-Side Black Pill Badge (Launch Count / Category, matching × 2 pills in item inspiration.png!)
+                        Rectangle {
+                            width: 68
+                            height: 26
+                            radius: 13
+                            color: "#0D0409"
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: rowDel.modelData.badge || rowDel.modelData.category || "APP"
+                                font.family: Dat.Colors.fontUI
+                                font.pixelSize: 12
+                                font.weight: Font.Black
+                                color: "#FFFFFF"
+                            }
+                        }
                     }
 
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: appList.currentIndex = delegateRoot.index
+                        onEntered: {
+                            if (appList.currentIndex !== rowDel.index) {
+                                appList.currentIndex = rowDel.index;
+                                Sfx.play("cursor_menu");
+                            }
+                        }
                         onClicked: mouse => {
-                            appList.currentIndex = delegateRoot.index;
-                            win.executeCurrent(Boolean(mouse.modifiers & Qt.ControlModifier));
+                            appList.currentIndex = rowDel.index;
+                            win.executeCurrent(Boolean(mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)));
                         }
                     }
                 }
 
                 Text {
                     anchors.centerIn: parent
-                    text: AppScanner.scanning ? "Indexing..." : "No matches"
-                    font.family: Dat.Colors.fontUI
-                    font.pixelSize: 16
+                    text: win.activeTab === 0 && !win.searchMode
+                        ? "No pinned items yet — press P on any app to pin it!"
+                        : (AppScanner.scanning ? "Scanning installed apps..." : "No matching items")
+                    font.family: Dat.Colors.fontDialogue
+                    font.pixelSize: 18
                     font.italic: true
-                    color: win.inkSub
+                    color: "#FFFFFF"
                     visible: win.combinedItems.length === 0
                 }
+            }
+
+            // Tilted P3R Scrollbar along the right edge of the item table (matching item inspiration.png!)
+            Item {
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: 8
+                anchors.bottomMargin: 8
+                width: 10
+                rotation: 5
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#0D0409"
+                    border.color: "#FFFFFF"
+                    border.width: 1
+                }
+
+                Rectangle {
+                    x: 2
+                    width: parent.width - 4
+                    height: Math.max(26, parent.height * (appList.height / Math.max(appList.height, appList.contentHeight)))
+                    y: (parent.height - height) * (appList.contentY / Math.max(1, appList.contentHeight - appList.height))
+                    color: "#FFFFFF"
+                }
+            }
+        }
+
+        // Bottom Info Pill + Selected Item Details + Skewed Prompt + Guide Bar
+        Item {
+            id: bottomInfoArea
+            x: 20
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 12
+            width: leftPlane.width - 84
+            height: 108
+            z: 5
+
+            // Info Pill + Selected Subtitle/Path
+            Row {
+                x: 6
+                y: 4
+                width: parent.width - 12
+                spacing: 10
+
+                Rectangle {
+                    width: 44
+                    height: 20
+                    radius: 10
+                    color: "transparent"
+                    border.color: "#FCE9A8"
+                    border.width: 1.5
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Info"
+                        font.family: Dat.Colors.fontUI
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: "#FCE9A8"
+                    }
+                }
+
+                Text {
+                    width: parent.width - 56
+                    text: (win.combinedItems && appList.currentIndex >= 0 && appList.currentIndex < win.combinedItems.length)
+                        ? (win.combinedItems[appList.currentIndex].subtitle || win.combinedItems[appList.currentIndex].name || "")
+                        : "Use Q/E to switch tabs or press / to search globally."
+                    font.family: Dat.Colors.fontDialogue
+                    font.pixelSize: 16
+                    elide: Text.ElideMiddle
+                    renderType: Text.NativeRendering
+                    color: "#FFFFFF"
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Skewed Prompt ("Which app do you want to launch?")
+            Text {
+                anchors.right: parent.right
+                y: 34
+                text: "Which app do you want to launch?"
+                font.family: Dat.Colors.fontDialogue
+                font.pixelSize: 21
+                font.weight: Font.Bold
+                font.italic: true
+                style: Text.Outline
+                styleColor: win.pillDark
+                renderType: Text.NativeRendering
+                color: "#FFFFFF"
+            }
+
+            // Thin Guide Rule
+            Row {
+                anchors.right: parent.right
+                y: 62
+                spacing: 8
+
+                Text {
+                    text: "Guide"
+                    font.family: Dat.Colors.fontUI
+                    font.pixelSize: 11
+                    font.weight: Font.Black
+                    color: "#FFFFFF"
+                    style: Text.Outline
+                    styleColor: win.pillDark
+                }
+                Rectangle {
+                    width: 280
+                    height: 1.5
+                    color: "#CCFFFFFF"
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // P3R Keycap Guide Prompts
+            Row {
+                anchors.right: parent.right
+                y: 78
+                spacing: 12
+
+                Row {
+                    spacing: 4
+                    Wid.P3RKeycap { keyText: "P"; capSize: 20; fontSize: 11 }
+                    Text { text: "Pin"; font.family: Dat.Colors.fontUI; font.pixelSize: 12; font.weight: Font.Bold; font.italic: true; color: "#FFFFFF"; style: Text.Outline; styleColor: win.pillDark; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Row {
+                    spacing: 4
+                    Wid.P3RKeycap { keyText: "/"; capSize: 20; fontSize: 11 }
+                    Text { text: "Search"; font.family: Dat.Colors.fontUI; font.pixelSize: 12; font.weight: Font.Bold; font.italic: true; color: "#FFFFFF"; style: Text.Outline; styleColor: win.pillDark; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Row {
+                    spacing: 4
+                    Wid.P3RKeycap { keyText: "↵"; capSize: 20; fontSize: 12 }
+                    Text { text: "Launch"; font.family: Dat.Colors.fontUI; font.pixelSize: 12; font.weight: Font.Bold; font.italic: true; color: "#FFFFFF"; style: Text.Outline; styleColor: win.pillDark; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Row {
+                    spacing: 4
+                    Wid.P3RKeycap { keyText: "ESC"; capSize: 20; fontSize: 9 }
+                    Text { text: "Close"; font.family: Dat.Colors.fontUI; font.pixelSize: 12; font.weight: Font.Bold; font.italic: true; color: "#FFFFFF"; style: Text.Outline; styleColor: win.pillDark; anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // PLANE 2: DIAGONAL DIVIDER LINE (Morphed from Alt+Q SEES Circle & Ribbon!)
+    // =========================================================================
+    Item {
+        id: dividerPlane
+        anchors.fill: parent
+        z: 4
+        opacity: win.morphProgress
+
+        Shape {
+            anchors.fill: parent
+            antialiasing: true
+            vendorExtensionsEnabled: false
+
+            // Primary crisp white diagonal slash between Left Pink Table and Right Charcoal Plane
+            ShapePath {
+                strokeWidth: 7
+                strokeColor: "#FFFFFF"
+                fillColor: "transparent"
+                startX: win.width * 0.525
+                startY: win.height * (0.04 + (1.0 - win.morphProgress) * 0.42)
+                PathLine {
+                    x: win.width * 0.465
+                    y: win.height * (0.96 - (1.0 - win.morphProgress) * 0.42)
+                }
+            }
+
+            // Secondary bright-pink parallel accent rail
+            ShapePath {
+                strokeWidth: 4
+                strokeColor: win.tablePink
+                fillColor: "transparent"
+                startX: win.width * 0.533
+                startY: win.height * (0.08 + (1.0 - win.morphProgress) * 0.40)
+                PathLine {
+                    x: win.width * 0.473
+                    y: win.height * (0.92 - (1.0 - win.morphProgress) * 0.40)
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // PLANE 3: RIGHT CHARCOAL-GREY VECTOR PLANE + KOTONE GLASS SHARDS
+    // =========================================================================
+    Item {
+        id: rightPlane
+        x: Math.round(win.width * 0.49)
+        y: Math.round(win.height * 0.14)
+        width: Math.round(win.width * 0.48)
+        height: Math.round(win.height * 0.74)
+        opacity: Math.min(1.0, win.morphProgress * 1.35)
+        z: 3
+        transform: Translate { x: (1.0 - win.morphProgress) * 140 }
+
+        // Bold Charcoal-Grey Diagonal Vector Plane (desktop stays visible above/below!)
+        Shape {
+            anchors.fill: parent
+            antialiasing: true
+            vendorExtensionsEnabled: false
+
+            // Crisp bright-pink accent offset under the charcoal plane
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: win.tablePink
+                startX: 52; startY: 14
+                PathLine { x: rightPlane.width + 6; y: 14 }
+                PathLine { x: rightPlane.width - 10; y: rightPlane.height + 12 }
+                PathLine { x: 4; y: rightPlane.height + 12 }
+                PathLine { x: 52; y: 14 }
+            }
+
+            // Main charcoal-grey diagonal vector polygon
+            ShapePath {
+                strokeWidth: 2
+                strokeColor: "#FFFFFF"
+                fillColor: win.charcoalPlane
+                startX: 44; startY: 0
+                PathLine { x: rightPlane.width; y: 0 }
+                PathLine { x: rightPlane.width - 16; y: rightPlane.height }
+                PathLine { x: 0; y: rightPlane.height }
+                PathLine { x: 44; y: 0 }
+            }
+        }
+
+        // Dynamic Selected Item Header Slash on upper-left of Charcoal Plane (Glass Shard.png style!)
+        Item {
+            x: 56
+            y: 34
+            width: rightPlane.width * 0.52
+            height: 150
+            z: 5
+
+            // Angled white data banner behind active item name
+            Rectangle {
+                x: -8
+                y: 44
+                width: parent.width + 12
+                height: 46
+                color: "#FFFFFF"
+                transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.18, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 3
+                    color: win.activeCyan
+                }
+            }
+
+            Text {
+                x: 4
+                y: 12
+                text: (win.searchMode ? "SEARCH" : win.tabTitles[win.activeTab].toUpperCase()) + "  ·  " + win.combinedItems.length
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 13
+                font.weight: Font.Black
+                font.italic: true
+                font.letterSpacing: 1.4
+                color: win.activeCyan
+            }
+
+            Text {
+                x: 8
+                y: 52
+                width: parent.width - 12
+                text: (win.combinedItems && appList.currentIndex >= 0 && appList.currentIndex < win.combinedItems.length)
+                    ? (win.combinedItems[appList.currentIndex].name || "")
+                    : "KOTONE SHELL"
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 22
+                font.weight: Font.Black
+                font.italic: true
+                elide: Text.ElideRight
+                color: win.inkBlack
+            }
+
+            Text {
+                x: 6
+                y: 102
+                width: parent.width - 20
+                text: (win.combinedItems && appList.currentIndex >= 0 && appList.currentIndex < win.combinedItems.length)
+                    ? (win.combinedItems[appList.currentIndex].category || "APP") +
+                      (win.combinedItems[appList.currentIndex].pinned ? "  ·  PINNED ★" : "")
+                    : "S.E.E.S. LAUNCHER"
+                font.family: Dat.Colors.fontUI
+                font.pixelSize: 13
+                font.weight: Font.Bold
+                font.italic: true
+                color: "#DDD4DC"
+            }
+        }
+
+        // Kotone Winking Portrait + Floating Translucent Glass Shards!
+        Wid.KotoneGlassShards {
+            anchors.fill: parent
+            active: win.visible && win.isOpen
+            z: 4
+        }
+    }
+
+    // =========================================================================
+    // KEYBOARD-ONLY BROWSE CONTROLLER
+    // =========================================================================
+    FocusScope {
+        id: keyScope
+        anchors.fill: parent
+        focus: true
+        z: 20
+
+        Keys.onPressed: event => {
+            if (win.searchMode) return;
+
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_C) {
+                Sfx.play("cancel");
+                Shell.closeSearchApp();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Q || event.key === Qt.Key_Left || event.key === Qt.Key_A) {
+                win.switchTab(-1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_E || event.key === Qt.Key_Right || event.key === Qt.Key_D) {
+                win.switchTab(1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_W) {
+                win.moveSelection(-1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Down || event.key === Qt.Key_S) {
+                win.moveSelection(1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_PageUp) {
+                win.moveSelection(-6);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_PageDown) {
+                win.moveSelection(6);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_P) {
+                win.togglePinCurrent();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Slash || event.key === Qt.Key_Tab || event.key === Qt.Key_F) {
+                win.enterSearchMode();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                win.executeCurrent(Boolean(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)));
+                event.accepted = true;
             }
         }
     }

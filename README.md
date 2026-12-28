@@ -97,6 +97,9 @@ This fan project stands on the shoulders of incredible artists, game designers, 
 
 In the interest of full transparency: **KotoneShell was co-developed iteratively with AI coding assistance (Google Antigravity / Gemini)** under continuous human art direction, visual critique, asset extraction, hardware testing, and architectural decisions.
 
+### Development & Execution Rule
+- **Always propose a clear plan first and wait for explicit user greenlight before executing commands, modifying code, rebuilding, or restarting the shell.**
+
 - **Human Role:** Creative vision, Persona 3 Reload / FeMC aesthetic direction, frame-by-frame visual QA & iteration, legal game/mod asset extraction & audio curation, and real-world Windows 11 daily-driver testing.
 - **AI Role:** Python/PySide6 backend engineering, Qt6 QML & GLSL shader implementation, Win32/WinRT API integration, debugging, and documentation.
 - **Zero AI-Generated Art:** No AI-generated character art, textures, or sound effects are used in the shell; all visuals are either pure mathematical vectors/shaders or user-supplied assets from legally owned game/mod files.

@@ -1,9 +1,10 @@
 import QtQuick
 import "../data" as Dat
 
-// Phase 5C: On-Demand Sony Walkman Hardware Dock (shows in Alt+Q ONLY when plugged in!)
-// - Live WPD MTP battery % (e.g. 97%) + storage capacity bar + 1-click Transfer Music & Open MUSIC
-// - Matches WalkmanPlayer.qml's skewed FeMC plum->berry vector style; 0 MB when unplugged!
+// Phase B Rev 2: On-Demand Sony Walkman USB Mass Storage & MTP Dock
+// - Unified bright-pink layered slab family matching WalkmanPlayer & SeesBackdrop!
+// - Fixes WalkmanDevice.batteryPercent, percentFull, driveRoot, storageSummary, statusText bindings
+// - Sharp P3R cyan/yellow telemetry bars + skewed parallelogram action blades + 3x Dat.Motion pacing
 Window {
     id: win
 
@@ -12,31 +13,27 @@ Window {
     color: "transparent"
     visible: false
 
-    width: 426
-    height: 112
+    width: 446
+    height: 126
 
     property bool shouldShow: Shell.dialogueHubOpen && Shell.dialogueSubMode === "" && !Shell.calendarOpen && WalkmanDevice.connected
     readonly property bool anyHovered: hoverGuard.containsMouse || transferMa.containsMouse || folderMa.containsMouse
 
     signal closedCompletely()
 
-    readonly property string themeSuffix: Dat.Colors.darkHour ? "dh" : "pink"
-    readonly property color backSlab: Dat.Colors.darkHour ? "#149460" : "#E5467D"
-    readonly property color borderCol: Dat.Colors.darkHour ? "#3CE896" : "#FA508B"
-    readonly property color fillTop: Dat.Colors.darkHour ? "#FF0B291F" : "#FF2E0519"
-    readonly property color fillBot: Dat.Colors.darkHour ? "#FF0B291F" : "#FF2E0519"
-    readonly property color inkPrimary: Dat.Colors.darkHour ? "#F0FCF6" : "#FCF0F4"
-    readonly property color inkAccent: Dat.Colors.darkHour ? "#64FFBE" : "#FF85B3"
-    readonly property color pillBg: Dat.Colors.darkHour ? "#ECFDF5" : "#FFF1F8"
-    readonly property color inkDark: Dat.Colors.darkHour ? "#0A261D" : "#220015"
-    readonly property color btnBg: Dat.Colors.darkHour ? "#88103126" : "#8834061C"
-    readonly property color btnHover: Dat.Colors.darkHour ? "#CC1B5440" : "#CC661138"
+    readonly property bool isDh: Dat.Colors.darkHour
+    readonly property color facePink: Dat.Colors.brightPink
+    readonly property color shadowSlab: isDh ? "#066E4B" : "#C42466"
+    readonly property color inkDeep: isDh ? "#072219" : "#220015"
+    readonly property color inkSub: isDh ? "#0B3D2C" : "#4A0728"
+    readonly property color barCyan: "#3BF4FF"
+    readonly property color barYellow: "#FFE94A"
 
     readonly property color battColor: {
-        if (WalkmanDevice.battery < 0) return inkAccent;
-        if (WalkmanDevice.battery <= 20) return "#FF4D6D";
-        if (WalkmanDevice.battery <= 45) return "#FDE047";
-        return Dat.Colors.darkHour ? "#4ADE80" : "#64FFBE";
+        if (WalkmanDevice.batteryPercent < 0) return barCyan;
+        if (WalkmanDevice.batteryPercent <= 20) return "#FF2052";
+        if (WalkmanDevice.batteryPercent <= 45) return barYellow;
+        return barCyan;
     }
 
     onAnyHoveredChanged: Shell.setDeviceDockHovered(win.visible && win.anyHovered)
@@ -55,12 +52,11 @@ Window {
 
     function openNow() {
         var geo = WindowHelper.activeScreenGeometry();
-        // Sits cleanly RIGHT ABOVE WalkmanPlayer (y = 46% - 118px) in the open mid-left zone!
+        // Stacks cleanly right above WalkmanPlayer in the mid-left zone
         win.x = geo.x;
-        win.y = geo.y + Math.round(geo.height * 0.46) - win.height - 6;
+        win.y = geo.y + Math.round(geo.height * 0.45) - win.height - 6;
 
-        dockWrap.slideX = -win.width;
-        dockWrap.opacity = 0.0;
+        dockWrap.slideX = -(win.width + 24);
 
         closeAnim.stop();
         win.show();
@@ -89,17 +85,23 @@ Window {
         }
     }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: openAnim
-        NumberAnimation { target: dockWrap; property: "slideX"; to: 0; duration: 225; easing.type: Easing.OutExpo }
-        NumberAnimation { target: dockWrap; property: "opacity"; to: 1.0; duration: 155; easing.type: Easing.OutQuad }
+        target: dockWrap
+        property: "slideX"
+        to: 0
+        duration: Dat.Motion.ms(230)
+        easing.type: Easing.OutQuint
     }
 
     SequentialAnimation {
         id: closeAnim
-        ParallelAnimation {
-            NumberAnimation { target: dockWrap; property: "slideX"; to: -win.width; duration: 135; easing.type: Easing.InCubic }
-            NumberAnimation { target: dockWrap; property: "opacity"; to: 0.0; duration: 110 }
+        NumberAnimation {
+            target: dockWrap
+            property: "slideX"
+            to: -(win.width + 24)
+            duration: Dat.Motion.exitMs(205)
+            easing.type: Easing.InCubic
         }
         ScriptAction {
             script: {
@@ -114,8 +116,7 @@ Window {
     Item {
         id: dockWrap
         anchors.fill: parent
-        opacity: 0.0
-        property real slideX: -win.width
+        property real slideX: -(win.width + 24)
         transform: Translate { x: dockWrap.slideX }
 
         MouseArea {
@@ -125,61 +126,41 @@ Window {
             acceptedButtons: Qt.NoButton
         }
 
-        // Offset FeMC / Dark Hour back-slab
+        // Layer 1: Offset back shadow slab
         Rectangle {
-            x: -16
-            y: 13
-            width: 396
-            height: 88
-            color: win.backSlab
-            opacity: 1.0
+            x: -18
+            y: 18
+            width: 414
+            height: 96
+            color: win.shadowSlab
             antialiasing: true
-            transform: Matrix4x4 {
-                matrix: Qt.matrix4x4(1, -0.14, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-            }
+            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.16, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
         }
 
-        // Main skewed deep plum -> berry hardware blade
+        // Layer 2: Solid flat matte bright-pink blade (strictly 2 colors, 2 layers — zero borders, zero extra stripes!)
         Rectangle {
-            x: -10
-            y: 7
-            width: 396
-            height: 88
-            border.color: win.borderCol
-            border.width: 2
+            x: -12
+            y: 8
+            width: 414
+            height: 96
+            color: win.facePink
             clip: true
             antialiasing: true
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: win.fillTop }
-                GradientStop { position: 1.0; color: win.fillBot }
-            }
-            transform: Matrix4x4 {
-                matrix: Qt.matrix4x4(1, -0.14, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-            }
-
-            Image {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: 4
-                source: AssetsBaseUrl + "search/select_bar_" + win.themeSuffix + ".png"
-                fillMode: Image.Stretch
-                smooth: true
-                cache: false
-            }
+            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.16, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
         }
 
-        // Crisp foreground telemetry + actions
+        // Foreground Telemetry + Skewed Parallelogram Action Blades
         Column {
             x: 18
-            y: 17
-            width: 344
+            y: 18
+            width: 362
             spacing: 7
+            z: 4
 
-            // Row 1: Device Name + Live Battery Pill
+            // Row 1: Device Name + USB Drive / Live Battery Tag
             Item {
                 width: parent.width
-                height: 20
+                height: 22
 
                 Row {
                     anchors.left: parent.left
@@ -187,127 +168,155 @@ Window {
                     spacing: 7
 
                     Text {
-                        text: "\ue8d6" // Audio / Music device icon
+                        text: "\ue8d6"
                         font.family: Dat.Colors.fontIcons
-                        font.pixelSize: 13
-                        color: win.borderCol
+                        font.pixelSize: 15
+                        color: win.inkDeep
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
-                        text: WalkmanDevice.deviceName || "WALKMAN"
+                        text: WalkmanDevice.deviceName || "WALKMAN NWZ-B173F"
                         font.family: Dat.Colors.fontUI
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
+                        font.pixelSize: 14
+                        font.weight: Font.Black
                         font.italic: true
-                        color: win.inkPrimary
+                        color: win.inkDeep
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
 
-                // Live WPD Battery Badge
-                Row {
+                // Right Tag: Live Battery % (when MTP reports it) OR Crisp USB Drive Tag (e.g. "USB · D:")
+                Item {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 5
-                    visible: WalkmanDevice.battery >= 0
+                    width: statusPillRow.implicitWidth + 16
+                    height: 20
 
                     Rectangle {
-                        width: 22
-                        height: 11
-                        radius: 2
-                        color: "transparent"
-                        border.color: win.battColor
-                        border.width: 1.5
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Rectangle {
-                            x: 2; y: 2
-                            width: Math.max(2, Math.round((parent.width - 4) * Math.min(100, WalkmanDevice.battery) / 100))
-                            height: parent.height - 4
-                            radius: 1
-                            color: win.battColor
-                        }
+                        anchors.fill: parent
+                        color: win.inkDeep
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
                     }
 
-                    Text {
-                        text: WalkmanDevice.battery + "%"
-                        font.family: Dat.Colors.fontUI
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        color: win.battColor
-                        anchors.verticalCenter: parent.verticalCenter
+                    Row {
+                        id: statusPillRow
+                        anchors.centerIn: parent
+                        spacing: 5
+
+                        Rectangle {
+                            visible: WalkmanDevice.batteryPercent >= 0
+                            width: 18; height: 9
+                            color: "transparent"
+                            border.color: win.battColor
+                            border.width: 1.5
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Rectangle {
+                                x: 2; y: 2
+                                width: Math.max(2, Math.round((parent.width - 4) * Math.min(100, Math.max(0, WalkmanDevice.batteryPercent)) / 100))
+                                height: parent.height - 4
+                                color: win.battColor
+                            }
+                        }
+
+                        Text {
+                            text: WalkmanDevice.batteryPercent >= 0
+                                ? (WalkmanDevice.batteryPercent + "%")
+                                : (WalkmanDevice.driveRoot !== "" ? ("USB · " + WalkmanDevice.driveRoot.slice(0, 2)) : "MTP")
+                            font.family: Dat.Colors.fontUI
+                            font.pixelSize: 11
+                            font.weight: Font.Black
+                            font.italic: true
+                            color: win.battColor
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                     }
                 }
             }
 
-            // Row 2: Storage Progress Bar + Free Space
+            // Row 2: P3R Dual-Accent Storage Bar (Dark Ink Track + Vivid Cyan/Yellow Fill) + Free Space / Copy Status
             Row {
                 width: parent.width
-                spacing: 8
+                spacing: 10
 
-                Rectangle {
-                    width: parent.width - 122
-                    height: 6
-                    radius: 2
-                    color: "#55000000"
-                    border.color: "#44FA508B"
+                // Sharp zero-radius skewed storage bar
+                Item {
+                    width: 152
+                    height: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    clip: true
 
                     Rectangle {
-                        width: Math.round(parent.width * Math.min(100, WalkmanDevice.percentFull) / 100)
-                        height: parent.height
-                        color: win.borderCol
+                        anchors.fill: parent
+                        color: win.inkDeep
+                        border.color: "#FFFFFF"
+                        border.width: 1
+                        clip: true
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+
+                        Rectangle {
+                            x: 1; y: 1
+                            width: Math.max(4, Math.round((parent.width - 2) * Math.min(100, Math.max(0, WalkmanDevice.percentFull)) / 100))
+                            height: parent.height - 2
+                            color: WalkmanDevice.percentFull >= 85 ? win.barYellow : win.barCyan
+                        }
                     }
                 }
 
                 Text {
-                    width: 114
+                    width: parent.width - 164
                     horizontalAlignment: Text.AlignRight
-                    text: WalkmanDevice.transferStatus !== ""
-                        ? WalkmanDevice.transferStatus
-                        : (WalkmanDevice.freeText !== "" ? (WalkmanDevice.freeText + " free") : "")
+                    text: WalkmanDevice.statusText !== ""
+                        ? WalkmanDevice.statusText
+                        : (WalkmanDevice.storageSummary !== "" ? WalkmanDevice.storageSummary : "Ready")
                     font.family: Dat.Colors.fontUI
                     font.pixelSize: 11
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Bold
+                    font.italic: true
                     elide: Text.ElideRight
-                    color: win.inkAccent
+                    color: win.inkSub
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            // Row 3: Action Buttons (Transfer Music + Open MUSIC Folder)
+            // Row 3: Sharp Zero-Radius Skewed Parallelogram Action Blades
             Row {
-                spacing: 8
+                spacing: 12
+                topPadding: 1
 
-                Rectangle {
-                    width: 158
+                // Primary: Transfer Music (White -> Dark Ink inversion on hover)
+                Item {
+                    width: 162
                     height: 26
-                    radius: 3
-                    antialiasing: true
-                    color: transferMa.containsMouse ? win.borderCol : win.pillBg
-                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: transferMa.containsMouse ? win.inkDeep : "#FFFFFF"
+                        border.color: transferMa.containsMouse ? win.barCyan : win.inkDeep
+                        border.width: 1.5
+                        antialiasing: true
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                    }
 
                     Row {
                         anchors.centerIn: parent
                         spacing: 6
 
                         Text {
-                            text: "\ue898" // Upload / Transfer icon
+                            text: "\ue898"
                             font.family: Dat.Colors.fontIcons
                             font.pixelSize: 12
-                            color: transferMa.containsMouse ? "#FFFFFF" : win.inkDark
+                            color: transferMa.containsMouse ? "#FFFFFF" : win.inkDeep
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
-                            text: "Transfer Music"
+                            text: "TRANSFER MUSIC"
                             font.family: Dat.Colors.fontUI
-                            font.pixelSize: 12
-                            font.weight: Font.Bold
+                            font.pixelSize: 11
+                            font.weight: Font.Black
                             font.italic: true
-                            color: transferMa.containsMouse ? "#FFFFFF" : win.inkDark
+                            color: transferMa.containsMouse ? "#FFFFFF" : win.inkDeep
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -317,36 +326,46 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: WalkmanDevice.transferMusic()
+                        onClicked: {
+                            Sfx.play("confirm_2");
+                            WalkmanDevice.transferMusic();
+                        }
                     }
                 }
 
-                Rectangle {
-                    width: 120
+                // Secondary: Open MUSIC (Dark Ink -> White inversion on hover)
+                Item {
+                    width: 136
                     height: 26
-                    radius: 3
-                    antialiasing: true
-                    color: folderMa.containsMouse ? win.btnHover : win.btnBg
-                    border.color: "#55FA508B"
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: folderMa.containsMouse ? "#FFFFFF" : win.inkDeep
+                        border.color: folderMa.containsMouse ? win.barCyan : "#FFFFFF"
+                        border.width: 1.5
+                        antialiasing: true
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                    }
 
                     Row {
                         anchors.centerIn: parent
                         spacing: 6
 
                         Text {
-                            text: "\ue8b7" // Folder icon
+                            text: "\ue8b7"
                             font.family: Dat.Colors.fontIcons
                             font.pixelSize: 12
-                            color: win.inkPrimary
+                            color: folderMa.containsMouse ? win.inkDeep : "#FFFFFF"
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
-                            text: "Open MUSIC"
+                            text: WalkmanDevice.driveRoot !== "" ? ("OPEN " + WalkmanDevice.driveRoot.slice(0, 2) + "\\MUSIC") : "OPEN MUSIC"
                             font.family: Dat.Colors.fontUI
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            color: win.inkPrimary
+                            font.pixelSize: 11
+                            font.weight: Font.Black
+                            font.italic: true
+                            color: folderMa.containsMouse ? win.inkDeep : "#FFFFFF"
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -356,7 +375,10 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: WalkmanDevice.openMusicFolder()
+                        onClicked: {
+                            Sfx.play("confirm_1");
+                            WalkmanDevice.openMusicFolder();
+                        }
                     }
                 }
             }

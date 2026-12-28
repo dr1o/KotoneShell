@@ -100,4 +100,5 @@ target_link_libraries(KotoneShell PRIVATE
     advapi32
     shlwapi
     wbemuuid
+    setupapi
 )

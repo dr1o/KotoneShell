@@ -45,8 +45,7 @@ Window {
         win.x = geo.x + geo.width - win.width;
         win.y = geo.y + 20;
 
-        btnWrap.slideX = win.width;
-        btnWrap.opacity = 0.0;
+        btnWrap.slideX = win.width + 24;
 
         closeAnim.stop();
         win.show();
@@ -74,17 +73,23 @@ Window {
         }
     }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: openAnim
-        NumberAnimation { target: btnWrap; property: "slideX"; to: 0; duration: 205; easing.type: Easing.OutExpo }
-        NumberAnimation { target: btnWrap; property: "opacity"; to: 1.0; duration: 145; easing.type: Easing.OutQuad }
+        target: btnWrap
+        property: "slideX"
+        to: 0
+        duration: Dat.Motion.ms(215)
+        easing.type: Easing.OutQuint
     }
 
     SequentialAnimation {
         id: closeAnim
-        ParallelAnimation {
-            NumberAnimation { target: btnWrap; property: "slideX"; to: win.width; duration: 130; easing.type: Easing.InCubic }
-            NumberAnimation { target: btnWrap; property: "opacity"; to: 0.0; duration: 105 }
+        NumberAnimation {
+            target: btnWrap
+            property: "slideX"
+            to: win.width + 24
+            duration: Dat.Motion.exitMs(195)
+            easing.type: Easing.InCubic
         }
         ScriptAction {
             script: {
@@ -99,8 +104,7 @@ Window {
     Item {
         id: btnWrap
         anchors.fill: parent
-        opacity: 0.0
-        property real slideX: win.width
+        property real slideX: win.width + 24
         transform: Translate { x: btnWrap.slideX }
 
         property real hoverShift: btnMa.containsMouse ? -12 : 0

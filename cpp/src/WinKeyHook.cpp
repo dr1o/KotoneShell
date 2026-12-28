@@ -104,12 +104,13 @@ LRESULT CALLBACK SoloWinKeyHook::hookProc(int nCode, WPARAM wParam, LPARAM lPara
                     } else if (isUp) {
                         if (self->m_winDown && !self->m_otherPressed) {
                             self->m_winDown = false;
+                            // Dummy F24 suppresses Start Menu while letting VK_LWIN key-up pass through so Win never sticks!
                             sendDummyF24();
                             emit self->soloWinPressed();
-                            return 1;
+                        } else {
+                            self->m_winDown = false;
+                            self->m_otherPressed = false;
                         }
-                        self->m_winDown = false;
-                        self->m_otherPressed = false;
                     }
                 } else if (self->m_winDown && isDown) {
                     self->m_otherPressed = true;

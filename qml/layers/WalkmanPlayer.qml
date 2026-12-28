@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Effects
 import "../data" as Dat
+import "../widgets" as Wid
 
-// Phase 5B (Vector Edition): Sleek P3R FeMC Skewed Media Blade
-// - Pure 4x MSAA vector geometry matching Dialogue Hub, Search & Config 1-to-1
-// - Uses FeMC's exact plum/pink tonal ramp, real select_bar gradient, & FeMC music_note fallback
-// - Slides smoothly in/out from the LEFT edge into the mid-left zone; 0 MB idle!
+// Phase B Rev 2: Cohesive P3R Layered Bright-Pink Media Blade
+// - Matches SeesBackdrop & WalkmanDeviceDock exact tonal ramp (deep shadow slab + bright pink face + crisp white leading edge)
+// - Bold spinning vinyl/cover disc with white ring, high-contrast dark-ink typography, skewed zero-radius parallelogram transport buttons
+// - Fixes MediaBackend.playPause() call & uses Dat.Motion.ms(...) 3x pacing
 Window {
     id: win
 
@@ -14,12 +15,13 @@ Window {
     color: "transparent"
     visible: false
 
-    width: 426
-    height: 132
+    width: 446
+    height: 144
 
     property bool kotoneMode: Shell.dialogueHubOpen && Shell.dialogueSubMode === "" && !Shell.calendarOpen
     property bool peekMode: Shell.mediaPeekOpen && !kotoneMode
     property bool shouldShow: kotoneMode || Shell.mediaPeekOpen
+    property bool handedOffToSearch: false
     readonly property bool anyHovered: hoverGuard.containsMouse || cdMa.containsMouse || prevMa.containsMouse || ppMa.containsMouse || nextMa.containsMouse
 
     onAnyHoveredChanged: Shell.setMediaBladeHovered(win.visible && win.anyHovered)
@@ -38,28 +40,48 @@ Window {
 
     signal closedCompletely()
 
-    readonly property string themeSuffix: Dat.Colors.darkHour ? "dh" : "pink"
-    readonly property color backSlab: Dat.Colors.darkHour ? "#149460" : "#E5467D"
-    readonly property color borderCol: Dat.Colors.darkHour ? "#3CE896" : "#FA508B"
-    readonly property color fillTop: Dat.Colors.darkHour ? "#FF0B291F" : "#FF2E0519"
-    readonly property color fillBot: Dat.Colors.darkHour ? "#FF0B291F" : "#FF2E0519"
-    readonly property color inkPrimary: Dat.Colors.darkHour ? "#F0FCF6" : "#FCF0F4"
-    readonly property color inkAccent: Dat.Colors.darkHour ? "#64FFBE" : "#FF85B3"
-    readonly property color pillBg: Dat.Colors.darkHour ? "#ECFDF5" : "#FFF1F8"
-    readonly property color inkDark: Dat.Colors.darkHour ? "#0A261D" : "#220015"
-    readonly property color btnBg: Dat.Colors.darkHour ? "#88103126" : "#8834061C"
-    readonly property color btnHover: Dat.Colors.darkHour ? "#CC1B5440" : "#CC661138"
+    readonly property bool isDh: Dat.Colors.darkHour
+    readonly property string themeSuffix: isDh ? "dh" : "pink"
+    // Strictly 2-color, 2-layer P3R blade (matches SeesBackdrop & WalkmanDeviceDock)
+    readonly property color facePink: Dat.Colors.brightPink
+    readonly property color shadowSlab: isDh ? "#066E4B" : "#C42466"
+    readonly property color inkDeep: isDh ? "#072219" : "#220015"
+    readonly property color inkSub: isDh ? "#0B3D2C" : "#4A0728"
+    readonly property color activeCyan: isDh ? "#4ADE80" : "#00F0FF"
+
+    Timer {
+        id: handoffReturnTimer
+        interval: Dat.Motion.ms(230)
+        repeat: false
+        onTriggered: {
+            if (win.shouldShow) {
+                var geo = WindowHelper.activeScreenGeometry();
+                win.x = geo.x;
+                win.y = geo.y + Math.round(geo.height * 0.45);
+                bladeWrap.slideX = 0;
+                win.show();
+                WindowHelper.raiseInteractiveNoFocus(win);
+                raiseTimer.restart();
+                MediaBackend.refresh();
+            }
+        }
+    }
 
     function openNow() {
         var geo = WindowHelper.activeScreenGeometry();
-        // Flush to LEFT edge in the open mid-left zone right above Kotone's nameplate
         win.x = geo.x;
-        win.y = geo.y + Math.round(geo.height * 0.46);
-
-        bladeWrap.slideX = -win.width;
-        bladeWrap.opacity = 0.0;
+        win.y = geo.y + Math.round(geo.height * 0.45);
 
         closeAnim.stop();
+        handoffReturnTimer.stop();
+        if (win.handedOffToSearch) {
+            // Wait exact duration of HubSearchStage's blade glide-down, then appear pixel-locked right on top!
+            win.handedOffToSearch = false;
+            handoffReturnTimer.restart();
+            return;
+        }
+
+        bladeWrap.slideX = -(win.width + 24);
         win.show();
         WindowHelper.raiseInteractiveNoFocus(win);
         raiseTimer.restart();
@@ -74,7 +96,6 @@ Window {
         openAnim.restart();
     }
 
-    // Re-raise above DialogueHub after DialogueHub's 35ms focusTimer brings Kotone to foreground
     Timer {
         id: raiseTimer
         interval: 65
@@ -91,7 +112,16 @@ Window {
             openNow();
         } else {
             peekAutoHide.stop();
+            handoffReturnTimer.stop();
             openAnim.stop();
+            // When morphing Alt+Q -> Search, hand off immediately to HubSearchStage's gliding pink blade!
+            if (Shell.dialogueHubOpen && (Shell.dialogueSubMode === "search" || Shell.searchAppOpen)) {
+                win.handedOffToSearch = true;
+                closeAnim.stop();
+                win.hide();
+                return;
+            }
+            win.handedOffToSearch = false;
             closeAnim.restart();
         }
     }
@@ -121,17 +151,23 @@ Window {
         }
     }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: openAnim
-        NumberAnimation { target: bladeWrap; property: "slideX"; to: 0; duration: 215; easing.type: Easing.OutExpo }
-        NumberAnimation { target: bladeWrap; property: "opacity"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
+        target: bladeWrap
+        property: "slideX"
+        to: 0
+        duration: Dat.Motion.ms(225)
+        easing.type: Easing.OutQuint
     }
 
     SequentialAnimation {
         id: closeAnim
-        ParallelAnimation {
-            NumberAnimation { target: bladeWrap; property: "slideX"; to: -win.width; duration: 140; easing.type: Easing.InCubic }
-            NumberAnimation { target: bladeWrap; property: "opacity"; to: 0.0; duration: 115 }
+        NumberAnimation {
+            target: bladeWrap
+            property: "slideX"
+            to: -(win.width + 24)
+            duration: Dat.Motion.exitMs(205)
+            easing.type: Easing.InCubic
         }
         ScriptAction {
             script: {
@@ -143,7 +179,7 @@ Window {
         }
     }
 
-    // Shared static 128x128 circle mask for the spinning album-art CD
+    // Shared static 128x128 circle mask for spinning album-art disc
     Rectangle {
         id: circleMask
         width: 128
@@ -158,8 +194,7 @@ Window {
     Item {
         id: bladeWrap
         anchors.fill: parent
-        opacity: 0.0
-        property real slideX: -win.width
+        property real slideX: -(win.width + 24)
         transform: Translate { x: bladeWrap.slideX }
 
         MouseArea {
@@ -173,67 +208,95 @@ Window {
             }
         }
 
-        // Offset saturated FeMC pink / Dark Hour emerald back-slab
+        // Layer 1: Offset back shadow slab
         Rectangle {
-            x: -16
-            y: 17
-            width: 404
-            height: 102
-            color: win.backSlab
-            opacity: 1.0
+            x: -18
+            y: 22
+            width: 422
+            height: 108
+            color: win.shadowSlab
             antialiasing: true
-            transform: Matrix4x4 {
-                matrix: Qt.matrix4x4(1, -0.14, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-            }
+            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.16, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
         }
 
-        // Main skewed deep plum -> berry vector blade (4x MSAA smooth!)
+        // Layer 2: Solid flat matte bright-pink blade (strictly 2 colors, 2 layers — zero borders, zero extra stripes!)
         Rectangle {
             id: mainBlade
-            x: -10
-            y: 10
-            width: 404
-            height: 102
-            border.color: win.borderCol
-            border.width: 2
+            x: -12
+            y: 12
+            width: 422
+            height: 108
+            color: win.facePink
             clip: true
             antialiasing: true
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: win.fillTop }
-                GradientStop { position: 1.0; color: win.fillBot }
-            }
-            transform: Matrix4x4 {
-                matrix: Qt.matrix4x4(1, -0.14, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.16, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+        }
+
+        // Top Skewed "NOW PLAYING" Tag breaking slightly out of the top frame + [M] P3RKeycap
+        Row {
+            x: 102
+            y: 1
+            spacing: 6
+            z: 6
+
+            Item {
+                width: tagText.implicitWidth + 22
+                height: 20
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: win.inkDeep
+                    border.color: "#FFFFFF"
+                    border.width: 1
+                    transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                }
+
+                Text {
+                    id: tagText
+                    anchors.centerIn: parent
+                    text: MediaBackend.playing ? "NOW PLAYING" : "MEDIA BLADE"
+                    font.family: Dat.Colors.fontUI
+                    font.pixelSize: 10
+                    font.weight: Font.Black
+                    font.italic: true
+                    font.letterSpacing: 1.1
+                    color: "#FFFFFF"
+                }
             }
 
-            // FeMC real gradient bar along the top edge
-            Image {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: 4
-                source: AssetsBaseUrl + "search/select_bar_" + win.themeSuffix + ".png"
-                fillMode: Image.Stretch
-                smooth: true
-                cache: false
+            Wid.P3RKeycap {
+                keyText: "M"
+                capSize: 20
+                fontSize: 11
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
 
-        // Unskewed crisp foreground content (zero clipping, ample room!)
+        // Crisp Foreground Content Row
         Row {
             x: 16
-            y: 22
-            width: 356
-            height: 78
+            y: 26
+            width: 374
+            height: 82
             spacing: 14
+            z: 4
 
-            // Left: Spinning 72x72 Album-Art Disc (click to Play/Pause!)
+            // Left: Bold 76x76 Spinning Album-Art Disc with Crisp White Ring + Deep Plum Drop
             Item {
-                width: 72
-                height: 72
+                width: 76
+                height: 76
                 anchors.verticalCenter: parent.verticalCenter
-                scale: cdMa.containsMouse ? 0.92 : 1.0
+                scale: cdMa.containsMouse ? 0.93 : 1.0
                 Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
+
+                // Hard offset disc shadow
+                Rectangle {
+                    x: 4; y: 4
+                    width: parent.width; height: parent.height
+                    radius: width * 0.5
+                    color: win.inkDeep
+                    antialiasing: true
+                }
 
                 Item {
                     id: cdSpin
@@ -248,14 +311,12 @@ Window {
                         loops: Animation.Infinite
                     }
 
-                    // Subtle outer rim ring
+                    // Crisp white outer ring
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: -2
-                        radius: 38
-                        color: "transparent"
-                        border.color: win.borderCol
-                        border.width: 2
+                        anchors.margins: -3
+                        radius: width * 0.5
+                        color: "#FFFFFF"
                         antialiasing: true
                     }
 
@@ -276,28 +337,28 @@ Window {
                     Rectangle {
                         visible: MediaBackend.coverUrl === ""
                         anchors.fill: parent
-                        radius: 36
-                        color: win.inkDark
+                        radius: width * 0.5
+                        color: win.inkDeep
                         antialiasing: true
 
                         Image {
                             anchors.centerIn: parent
-                            width: 34
-                            height: 34
+                            width: 36
+                            height: 36
                             source: AssetsBaseUrl + "audio/music_note_" + win.themeSuffix + ".png"
                             fillMode: Image.PreserveAspectFit
                             smooth: true
                         }
                     }
 
-                    // Center vinyl spindle hole
+                    // Center spindle hole
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 14
-                        height: 14
-                        radius: 7
-                        color: win.inkDark
-                        border.color: win.pillBg
+                        width: 15
+                        height: 15
+                        radius: 8
+                        color: win.inkDeep
+                        border.color: "#FFFFFF"
                         border.width: 2
                         antialiasing: true
                     }
@@ -306,8 +367,8 @@ Window {
                 // Hover Play/Pause overlay
                 Rectangle {
                     anchors.fill: parent
-                    radius: 36
-                    color: "#99220015"
+                    radius: width * 0.5
+                    color: "#B8220015"
                     opacity: cdMa.containsMouse ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: 110 } }
 
@@ -315,7 +376,7 @@ Window {
                         anchors.centerIn: parent
                         text: MediaBackend.playing ? "\ue769" : "\ue768"
                         font.family: Dat.Colors.fontIcons
-                        font.pixelSize: 20
+                        font.pixelSize: 22
                         color: "#FFFFFF"
                     }
                 }
@@ -326,32 +387,33 @@ Window {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        MediaBackend.togglePlayPause();
+                        Sfx.play("confirm_1");
+                        MediaBackend.playPause();
                         if (win.peekMode) peekAutoHide.restart();
                     }
                 }
             }
 
-            // Right: Track Title Marquee + Artist + Sleek Transport Controls
+            // Right: High-Contrast Dark Ink Track Title + Italic Artist + Skewed Parallelogram Transport Blades
             Column {
-                width: parent.width - 86
+                width: parent.width - 92
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
 
-                // Scrolling Title Marquee
+                // Scrolling Title Marquee (large bold dark ink on bright pink!)
                 Item {
                     id: titleClip
                     width: parent.width
-                    height: 22
+                    height: 24
                     clip: true
 
                     Text {
                         id: titleTxt
                         text: MediaBackend.hasMedia ? MediaBackend.title : "No Media Playing"
                         font.family: Dat.Colors.fontUI
-                        font.pixelSize: 15
-                        font.weight: Font.Bold
-                        color: win.inkPrimary
+                        font.pixelSize: 17
+                        font.weight: Font.Black
+                        color: win.inkDeep
                         anchors.verticalCenter: parent.verticalCenter
                         property real scrollX: 0
                         transform: Translate { x: titleTxt.scrollX }
@@ -361,7 +423,7 @@ Window {
                             loops: Animation.Infinite
                             PauseAnimation { duration: 1600 }
                             NumberAnimation {
-                                to: -(titleTxt.implicitWidth - titleClip.width + 16)
+                                to: -(titleTxt.implicitWidth - titleClip.width + 18)
                                 duration: Math.max(1800, (titleTxt.implicitWidth - titleClip.width) * 26)
                                 easing.type: Easing.Linear
                             }
@@ -374,88 +436,116 @@ Window {
                 // Artist Line
                 Text {
                     width: parent.width
-                    text: MediaBackend.hasMedia ? (MediaBackend.artist || " ") : " "
+                    text: MediaBackend.hasMedia ? (MediaBackend.artist || " ") : "Press Alt+M anytime to peek"
                     font.family: Dat.Colors.fontUI
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
                     font.italic: true
                     elide: Text.ElideRight
-                    color: win.inkAccent
+                    color: win.inkSub
                 }
 
-                // Transport Buttons (Prev / Play-Pause / Next)
+                // Skewed Sharp Zero-Radius Parallelogram Transport Buttons
                 Row {
-                    spacing: 8
+                    spacing: 10
+                    topPadding: 3
 
-                    // Previous
-                    Rectangle {
-                        width: 34; height: 26; radius: 3; antialiasing: true
-                        color: prevMa.containsMouse ? win.btnHover : win.btnBg
-                        border.color: "#44FA508B"
+                    // Previous (dark ink blade, inverts on hover)
+                    Item {
+                        width: 40; height: 26
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: prevMa.containsMouse ? "#FFFFFF" : win.inkDeep
+                            border.color: prevMa.containsMouse ? win.activeCyan : "#FFFFFF"
+                            border.width: 1.5
+                            antialiasing: true
+                            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                        }
 
                         Text {
                             anchors.centerIn: parent
                             text: "\ue892"
                             font.family: Dat.Colors.fontIcons
                             font.pixelSize: 13
-                            color: win.inkPrimary
+                            color: prevMa.containsMouse ? win.inkDeep : "#FFFFFF"
                         }
+
                         MouseArea {
                             id: prevMa
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
+                                Sfx.play("confirm_1");
                                 MediaBackend.prevTrack();
                                 if (win.peekMode) peekAutoHide.restart();
                             }
                         }
                     }
 
-                    // Inverted Blush-White Play / Pause Pill
-                    Rectangle {
-                        width: 48; height: 26; radius: 3; antialiasing: true
-                        color: ppMa.containsMouse ? win.borderCol : win.pillBg
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                    // Play / Pause (crisp white primary blade, inverts to dark ink + cyan edge on hover)
+                    Item {
+                        width: 58; height: 26
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: ppMa.containsMouse ? win.inkDeep : "#FFFFFF"
+                            border.color: ppMa.containsMouse ? win.activeCyan : win.inkDeep
+                            border.width: 1.5
+                            antialiasing: true
+                            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                        }
 
                         Text {
                             anchors.centerIn: parent
                             text: MediaBackend.playing ? "\ue769" : "\ue768"
                             font.family: Dat.Colors.fontIcons
-                            font.pixelSize: 13
-                            color: ppMa.containsMouse ? "#FFFFFF" : win.inkDark
+                            font.pixelSize: 14
+                            color: ppMa.containsMouse ? "#FFFFFF" : win.inkDeep
                         }
+
                         MouseArea {
                             id: ppMa
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                MediaBackend.togglePlayPause();
+                                Sfx.play("confirm_1");
+                                MediaBackend.playPause();
                                 if (win.peekMode) peekAutoHide.restart();
                             }
                         }
                     }
 
-                    // Next
-                    Rectangle {
-                        width: 34; height: 26; radius: 3; antialiasing: true
-                        color: nextMa.containsMouse ? win.btnHover : win.btnBg
-                        border.color: "#44FA508B"
+                    // Next (dark ink blade, inverts on hover)
+                    Item {
+                        width: 40; height: 26
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: nextMa.containsMouse ? "#FFFFFF" : win.inkDeep
+                            border.color: nextMa.containsMouse ? win.activeCyan : "#FFFFFF"
+                            border.width: 1.5
+                            antialiasing: true
+                            transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.22, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                        }
 
                         Text {
                             anchors.centerIn: parent
                             text: "\ue893"
                             font.family: Dat.Colors.fontIcons
                             font.pixelSize: 13
-                            color: win.inkPrimary
+                            color: nextMa.containsMouse ? win.inkDeep : "#FFFFFF"
                         }
+
                         MouseArea {
                             id: nextMa
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
+                                Sfx.play("confirm_1");
                                 MediaBackend.nextTrack();
                                 if (win.peekMode) peekAutoHide.restart();
                             }

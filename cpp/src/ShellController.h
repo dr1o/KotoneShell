@@ -12,6 +12,7 @@
 class ShellController : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool searchAppOpen READ searchAppOpen WRITE setSearchAppOpen NOTIFY searchAppOpenChanged)
+    Q_PROPERTY(bool searchFromDialogue READ searchFromDialogue NOTIFY searchFromDialogueChanged)
     Q_PROPERTY(QString searchInitialQuery READ searchInitialQuery NOTIFY searchInitialQueryChanged)
     Q_PROPERTY(bool calendarOpen READ calendarOpen WRITE setCalendarOpen NOTIFY calendarOpenChanged)
     Q_PROPERTY(bool monthlyCalendarOpen READ monthlyCalendarOpen NOTIFY monthlyCalendarOpenChanged)
@@ -52,6 +53,7 @@ public:
 
     bool searchAppOpen() const { return m_searchAppOpen; }
     void setSearchAppOpen(bool val);
+    bool searchFromDialogue() const { return m_searchFromDialogue; }
     QString searchInitialQuery() const { return m_searchInitialQuery; }
     bool calendarOpen() const { return m_calendarOpen; }
     void setCalendarOpen(bool val);
@@ -107,6 +109,7 @@ public:
     Q_INVOKABLE void openCalendarFromDialogue();
     Q_INVOKABLE void openMailFromDialogue();
     Q_INVOKABLE void openTaskManagerFromDialogue();
+    Q_INVOKABLE void openClipboardFromDialogue();
     Q_INVOKABLE void onModalClosedCompletely();
     Q_INVOKABLE void notifyDialogueActivated();
 
@@ -165,6 +168,7 @@ public:
 
 signals:
     void searchAppOpenChanged();
+    void searchFromDialogueChanged();
     void searchInitialQueryChanged();
     void calendarOpenChanged();
     void monthlyCalendarOpenChanged();
@@ -211,6 +215,7 @@ private:
 
     ShellSettings m_cfg;
     bool m_searchAppOpen = false;
+    bool m_searchFromDialogue = false;
     QString m_searchInitialQuery;
     bool m_calendarOpen = false;
     bool m_monthlyCalendarOpen = false;

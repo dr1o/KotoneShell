@@ -40,8 +40,7 @@ Window {
         // Right-hand side of screen (authentic P3R battle placement — Kotone faces inward!)
         win.x = geo.x + geo.width - win.width - 18;
         win.y = geo.y + 82;
-        wrap.slideX = 52;
-        wrap.opacity = 0.0;
+        wrap.slideX = win.width + 36;
         BatteryParty.refresh();
         BatteryParty.setLivePolling(true);
         win.show();
@@ -57,17 +56,23 @@ Window {
         }
     }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: openAnim
-        NumberAnimation { target: wrap; property: "slideX"; to: 0; duration: 220; easing.type: Easing.OutExpo }
-        NumberAnimation { target: wrap; property: "opacity"; to: 1.0; duration: 155; easing.type: Easing.OutQuad }
+        target: wrap
+        property: "slideX"
+        to: 0
+        duration: Dat.Motion.ms(225)
+        easing.type: Easing.OutQuint
     }
 
     SequentialAnimation {
         id: closeAnim
-        ParallelAnimation {
-            NumberAnimation { target: wrap; property: "slideX"; to: 42; duration: 140; easing.type: Easing.InCubic }
-            NumberAnimation { target: wrap; property: "opacity"; to: 0.0; duration: 110 }
+        NumberAnimation {
+            target: wrap
+            property: "slideX"
+            to: win.width + 36
+            duration: Dat.Motion.exitMs(200)
+            easing.type: Easing.InCubic
         }
         ScriptAction {
             script: {
@@ -82,8 +87,7 @@ Window {
     Item {
         id: wrap
         anchors.fill: parent
-        opacity: 0.0
-        property real slideX: 52
+        property real slideX: win.width + 36
         transform: Translate { x: wrap.slideX }
 
         Column {

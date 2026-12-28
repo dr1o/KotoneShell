@@ -34,8 +34,8 @@ QtObject {
         (Shell.dialogueHubOpen && Shell.dialogueSubMode === "" && !Shell.calendarOpen && !Shell.monthlyCalendarOpen)
         || Shell.clockPeekOpen
 
-    readonly property bool _deviceDockShouldShow:
-        Shell.dialogueHubOpen && Shell.dialogueSubMode === "" && !Shell.calendarOpen && !Shell.monthlyCalendarOpen && WalkmanDevice.connected
+    // Sony Walkman USB/MTP hardware dock temporarily disabled (MediaPlayer blade remains active!)
+    readonly property bool _deviceDockShouldShow: false
 
     on_ClockShouldShowChanged: {
         if (_clockShouldShow) {
@@ -72,7 +72,6 @@ QtObject {
 
         function onDialogueHubOpenChanged() {
             if (Shell.dialogueHubOpen) {
-                WalkmanDevice.refresh();
                 ActiveWindows.refresh();
             }
         }
@@ -135,17 +134,11 @@ QtObject {
     // TIER 1 — HOT & INSTANT (<12ms, hidden at 0.0% idle CPU/GPU)
     // =========================================================================
 
-    property var dialogueHubLayer: Lay.DialogueHub {
+    // Unified Bidirectional Alt+Q Hub <-> Alt+Space Search Launcher Stage (true shape morph both ways!)
+    property var hubSearchStageLayer: Lay.HubSearchStage {
         onClosedCompletely: {
-            if (!Shell.dialogueHubOpen) shellRoot._reclaimTimer.restart();
-        }
-    }
-
-    property var searchAppLayer: Lay.Searchapp {
-        onClosedCompletely: {
-            if (!Shell.searchAppOpen) {
+            if (!Shell.dialogueHubOpen && !Shell.searchAppOpen) {
                 shellRoot._reclaimTimer.restart();
-                Shell.onModalClosedCompletely();
             }
         }
     }
@@ -363,6 +356,7 @@ QtObject {
                     if (!Shell.clipboardOpen) {
                         shellRoot._clipboardKeepAlive = false;
                         shellRoot._reclaimTimer.restart();
+                        Shell.onModalClosedCompletely();
                     }
                 });
             }

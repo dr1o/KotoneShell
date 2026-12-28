@@ -15,6 +15,9 @@ QtObject {
     readonly property color primary: darkHour ? "#1DB978" : "#FF4D88"
     readonly property color primaryDeep: darkHour ? "#0E7A4E" : "#D81B5B"
     readonly property color primaryGlow: darkHour ? "#64FFBE" : "#FF85B3"
+    // Canonical bright pink matching MAIL badge, Alt+Q SEES ribbon, Walkman blade & Search table
+    readonly property color brightPink: darkHour ? "#10B981" : "#FF5D9E"
+    readonly property color brightPinkLight: darkHour ? "#34D399" : "#FF6FA9"
     readonly property color accentPop: darkHour ? "#FF4D88" : "#00E5FF"
 
     readonly property color inkWhite: "#FFFFFF"

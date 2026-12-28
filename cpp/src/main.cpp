@@ -325,6 +325,7 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&controller, &ShellController::quitRequested, &app, [&]() {
         qInfo() << "Shutting down KotoneShell v2 (C++20)";
+        sfxManager.play(QStringLiteral("hub_close"));
         taskbarMgr.restore();
         hardwareControl.stop();
         winKeyHook.stop();
@@ -333,10 +334,22 @@ int main(int argc, char *argv[]) {
         tray.hide();
         hotkeys.unregisterAll();
         ipcServer.close();
-        app.quit();
+        QTimer::singleShot(240, &app, &QApplication::quit);
     });
 
-    QTimer::singleShot(1500, &memHelper, &MemoryHelper::reclaimIdleMemory);
+    // P3R Boot Cut-In: fires AFTER QML engine, hooks, taskbar, and tray are 100% loaded
+    QTimer::singleShot(600, &app, [&]() {
+        if (!hardwareControl.isFullscreenGameActive()) {
+            activeWindows.triggerMaximizeWipe(0);
+            sfxManager.play(QStringLiteral("confirm_special"));
+            controller.triggerFuukaCallout(
+                QStringLiteral("FUUKA · ONLINE"),
+                QStringLiteral("KotoneShell v2 is active! Press Alt+Q or Win anytime."),
+                QStringLiteral("normal"));
+        }
+    });
+
+    QTimer::singleShot(2200, &memHelper, &MemoryHelper::reclaimIdleMemory);
     qInfo() << "KotoneShell v2 (C++20 + Qt 6) started cleanly (PID=" << GetCurrentProcessId() << ")";
     return app.exec();
 }

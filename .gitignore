@@ -10,6 +10,8 @@ kotone_shell_cpp.log
 settings.json
 calendar_notes.json
 memos.json
+pins.json
+usage.json
 
 # C++20 build artifacts
 cpp/build/
@@ -18,6 +20,7 @@ cpp/build/
 # (Users supply their own legally owned Persona 3 Reload + FeMC Reloaded assets)
 assets/
 ref/
+revisions/
 
 # Third-party binary tools (e.g., FModel, vgmstream)
 tools/FModel/
