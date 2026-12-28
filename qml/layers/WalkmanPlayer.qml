@@ -51,7 +51,8 @@ Window {
 
     Timer {
         id: handoffReturnTimer
-        interval: Dat.Motion.ms(230)
+        // Synced with HubSearchStage's 80ms sibling wake stagger so Walkman lands pixel-locked at morphT=0!
+        interval: Math.max(40, Dat.Motion.ms(230) - 80)
         repeat: false
         onTriggered: {
             if (win.shouldShow) {

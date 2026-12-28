@@ -63,6 +63,28 @@ Window {
     readonly property color subTextCol: Dat.Colors.darkHour ? "#5CFF4D" : "#FFD6AE"
     readonly property color subOutlineCol: Dat.Colors.darkHour ? "#06260A" : "#3E0822"
 
+    Timer {
+        id: raiseTimer
+        interval: 65
+        repeat: false
+        onTriggered: {
+            if (win.visible && win.shouldShow) {
+                if (win.peekMode) WindowHelper.showPassiveOsd(win);
+                else WindowHelper.raiseInteractiveNoFocus(win);
+            }
+        }
+    }
+
+    Connections {
+        target: Shell
+        function onDialogueActivated() {
+            if (win.visible && win.shouldShow) {
+                if (win.peekMode) WindowHelper.showPassiveOsd(win);
+                else WindowHelper.raiseInteractiveNoFocus(win);
+            }
+        }
+    }
+
     function openNow() {
         var geo = WindowHelper.activeScreenGeometry();
         win.x = geo.x + 16;
@@ -79,8 +101,10 @@ Window {
             Sfx.play("peek_hud");
             peekAutoHide.restart();
         } else {
+            WindowHelper.raiseInteractiveNoFocus(win);
             peekAutoHide.stop();
         }
+        raiseTimer.restart();
         openAnim.restart();
     }
 

@@ -321,24 +321,38 @@ Window {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
-                // Gliding White Active Wi-Fi Bar with Cyan Top Glow
-                Rectangle {
+                // 2-Layer Moving Selection Bar: Fast White Front Bar + Lagging Electric-Cyan Trail Bar!
+                Item {
+                    id: netBarTrack
                     visible: win.netList.length > 0 && NetworkBackend.wifiOn
-                    x: 0
-                    y: win.selectedIdx * 54 + 2
+                    x: 0; y: 0
                     width: Math.round(win.width * 0.445)
-                    height: 50
-                    color: "#FFFFFF"
+                    height: netCol.implicitHeight + 16
                     opacity: win.focusPane === 0 ? 1.0 : 0.72
                     z: 0
-                    Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutExpo } }
+
+                    readonly property real targetY: win.selectedIdx * 54 + 2
+                    property real frontY: targetY
+                    Behavior on frontY { NumberAnimation { duration: Dat.Motion.ms(95); easing.type: Easing.OutQuint } }
+                    property real lagY: targetY
+                    Behavior on lagY { NumberAnimation { duration: Dat.Motion.ms(225); easing.type: Easing.OutCubic } }
 
                     Rectangle {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: 5
+                        readonly property real topE: Math.min(netBarTrack.frontY, netBarTrack.lagY) - 5
+                        readonly property real botE: Math.max(netBarTrack.frontY + 50, netBarTrack.lagY + 50)
+                        x: 0
+                        y: Math.round(topE)
+                        width: parent.width
+                        height: Math.max(50, Math.round(botE - topE))
                         color: win.focusPane === 0 ? win.activeCyan : win.accentPink
+                    }
+
+                    Rectangle {
+                        x: 0
+                        y: Math.round(netBarTrack.frontY)
+                        width: parent.width
+                        height: 50
+                        color: "#FFFFFF"
                     }
                 }
 

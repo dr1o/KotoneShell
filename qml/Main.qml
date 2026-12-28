@@ -30,12 +30,81 @@ QtObject {
     property bool _batteryKeepAlive: false
     property bool _deviceDockKeepAlive: false
 
+    // Predictive Lifecycle State Machine (0 MB idle; async pre-warm on dwell; deferred teardown!)
+    property string _warmModalSlot: ""
+    property string _pendingWarmSlot: ""
+
+    readonly property bool _anyOverlayOpen:
+        Shell.dialogueHubOpen || Shell.searchAppOpen || Shell.altTabOpen ||
+        Shell.calendarOpen || Shell.monthlyCalendarOpen || Shell.audioDisplayOpen ||
+        Shell.networkPanelOpen || Shell.mailOverlayOpen || Shell.taskManagerOpen ||
+        Shell.clipboardOpen || Shell.snipOpen || Shell.clockPeekOpen || Shell.mediaPeekOpen
+
     readonly property bool _clockShouldShow:
         (Shell.dialogueHubOpen && Shell.dialogueSubMode === "" && !Shell.calendarOpen && !Shell.monthlyCalendarOpen)
         || Shell.clockPeekOpen
 
     // Sony Walkman USB/MTP hardware dock temporarily disabled (MediaPlayer blade remains active!)
     readonly property bool _deviceDockShouldShow: false
+
+    // Raw predicted next Tier-2 modal based on live UI context
+    readonly property string _desiredWarmSlot: {
+        if (Shell.calendarOpen && !Shell.monthlyCalendarOpen) return "monthly_calendar";
+        if (Shell.dialogueHubOpen && !Shell.searchAppOpen && Shell.dialogueSubMode === "") {
+            var tgt = hubSearchStageLayer ? hubSearchStageLayer.predictedTarget : "";
+            if (tgt === "audio" || tgt === "network" || tgt === "taskman" ||
+                tgt === "clipboard" || tgt === "mail" || tgt === "calendar") {
+                return tgt;
+            }
+        }
+        return "";
+    }
+
+    on_AnyOverlayOpenChanged: {
+        if (_anyOverlayOpen) {
+            _reclaimTimer.stop();
+            _warmReleaseTimer.stop();
+        } else {
+            _predictDwellTimer.stop();
+            _warmReleaseTimer.restart();
+            _reclaimTimer.restart();
+        }
+    }
+
+    on_DesiredWarmSlotChanged: {
+        _predictDwellTimer.stop();
+        if (_desiredWarmSlot === "") {
+            // Defer unloading speculative warm slots until after any active animation settles!
+            if (_warmModalSlot !== "") _warmReleaseTimer.restart();
+            return;
+        }
+        _warmReleaseTimer.stop();
+        _pendingWarmSlot = _desiredWarmSlot;
+        _predictDwellTimer.interval = (_desiredWarmSlot === "monthly_calendar") ? 450 : 185;
+        _predictDwellTimer.restart();
+    }
+
+    // Wait for a brief hover/focus dwell (185ms) or intro settle (450ms) so fast scrolling triggers zero loads!
+    property Timer _predictDwellTimer: Timer {
+        interval: 185
+        repeat: false
+        onTriggered: {
+            if (shellRoot._desiredWarmSlot === shellRoot._pendingWarmSlot && shellRoot._pendingWarmSlot !== "") {
+                shellRoot._warmModalSlot = shellRoot._pendingWarmSlot;
+            }
+        }
+    }
+
+    // Deferred teardown: only drop unused speculative loaders after exit animations finish!
+    property Timer _warmReleaseTimer: Timer {
+        interval: 380
+        repeat: false
+        onTriggered: {
+            if (shellRoot._desiredWarmSlot === "") {
+                shellRoot._warmModalSlot = "";
+            }
+        }
+    }
 
     on_ClockShouldShowChanged: {
         if (_clockShouldShow) {
@@ -124,10 +193,15 @@ QtObject {
         }
     }
 
+    // Strictly guarded memory reclaim: NEVER page out or GC mid-session while ANY overlay is active!
     property Timer _reclaimTimer: Timer {
-        interval: 350
+        interval: 480
         repeat: false
-        onTriggered: MemoryHelper.reclaimIdleMemory()
+        onTriggered: {
+            if (!shellRoot._anyOverlayOpen) {
+                MemoryHelper.reclaimIdleMemory();
+            }
+        }
     }
 
     // =========================================================================
@@ -179,7 +253,8 @@ QtObject {
     // 1. 4-Stage P3R Kotone Calendar (Alt+C)
     property Loader calendarLoader: Loader {
         id: calendarLoader
-        active: Shell.calendarOpen || shellRoot._calendarKeepAlive
+        active: Shell.calendarOpen || shellRoot._calendarKeepAlive || shellRoot._warmModalSlot === "calendar"
+        asynchronous: !(Shell.calendarOpen || shellRoot._calendarKeepAlive)
         source: "./layers/Calendar.qml"
         onLoaded: {
             if (Shell.calendarOpen && item) item.beginOpen();
@@ -197,10 +272,11 @@ QtObject {
         }
     }
 
-    // 2. Full FeMC Monthly Calendar (Alt+C -> Enter)
+    // 2. Full FeMC Monthly Calendar (Alt+C -> Enter, predictively pre-warmed async while viewing Calendar!)
     property Loader monthlyCalendarLoader: Loader {
         id: monthlyCalendarLoader
-        active: Shell.monthlyCalendarOpen || shellRoot._monthlyCalendarKeepAlive
+        active: Shell.monthlyCalendarOpen || shellRoot._monthlyCalendarKeepAlive || shellRoot._warmModalSlot === "monthly_calendar"
+        asynchronous: !(Shell.monthlyCalendarOpen || shellRoot._monthlyCalendarKeepAlive)
         source: "./layers/MonthlyCalendar.qml"
         onLoaded: {
             if (Shell.monthlyCalendarOpen && item) item.openNow();
@@ -218,10 +294,11 @@ QtObject {
         }
     }
 
-    // 3. Full FeMC CONFIG Screen
+    // 3. Full FeMC CONFIG Screen (predictively pre-warmed async on dwell in System & Tools)
     property Loader audioDisplayLoader: Loader {
         id: audioDisplayLoader
-        active: Shell.audioDisplayOpen || shellRoot._audioKeepAlive
+        active: Shell.audioDisplayOpen || shellRoot._audioKeepAlive || shellRoot._warmModalSlot === "audio"
+        asynchronous: !(Shell.audioDisplayOpen || shellRoot._audioKeepAlive)
         source: "./layers/AudioDisplay.qml"
         onLoaded: {
             if (Shell.audioDisplayOpen && item) item.openNow();
@@ -242,7 +319,8 @@ QtObject {
     // 4. Fuuka's Network & Bluetooth Wireless Scan Panel (Cold On-Demand, 0 MB idle!)
     property Loader networkLoader: Loader {
         id: networkLoader
-        active: Shell.networkPanelOpen || shellRoot._networkKeepAlive
+        active: Shell.networkPanelOpen || shellRoot._networkKeepAlive || shellRoot._warmModalSlot === "network"
+        asynchronous: !(Shell.networkPanelOpen || shellRoot._networkKeepAlive)
         source: "./layers/NetworkPanel.qml"
         onLoaded: {
             if (Shell.networkPanelOpen && item) item.openNow();
@@ -267,7 +345,8 @@ QtObject {
     // 4b. P3R FeMC "MAIL / TODAY'S New Message" Notification Inbox (Alt+N / Top-Right Badge)
     property Loader mailLoader: Loader {
         id: mailLoader
-        active: Shell.mailOverlayOpen || shellRoot._mailKeepAlive
+        active: Shell.mailOverlayOpen || shellRoot._mailKeepAlive || shellRoot._warmModalSlot === "mail"
+        asynchronous: !(Shell.mailOverlayOpen || shellRoot._mailKeepAlive)
         source: "./layers/MailOverlay.qml"
         onLoaded: {
             if (Shell.mailOverlayOpen && item) item.openNow();
@@ -316,7 +395,8 @@ QtObject {
     // 4d. Fuuka's System Analysis Task Manager (Alt+X, Tier 2 On-Demand, 0 MB idle!)
     property Loader taskManagerLoader: Loader {
         id: taskManagerLoader
-        active: Shell.taskManagerOpen || shellRoot._taskManagerKeepAlive
+        active: Shell.taskManagerOpen || shellRoot._taskManagerKeepAlive || shellRoot._warmModalSlot === "taskman"
+        asynchronous: !(Shell.taskManagerOpen || shellRoot._taskManagerKeepAlive)
         source: "./layers/TaskManager.qml"
         onLoaded: {
             if (Shell.taskManagerOpen && item) item.openNow();
@@ -341,7 +421,8 @@ QtObject {
     // 4d-2. P3R Clipboard Vault & Quick Memos (Alt+V, Tier 2 On-Demand, 0 MB idle!)
     property Loader clipboardLoader: Loader {
         id: clipboardLoader
-        active: Shell.clipboardOpen || shellRoot._clipboardKeepAlive
+        active: Shell.clipboardOpen || shellRoot._clipboardKeepAlive || shellRoot._warmModalSlot === "clipboard"
+        asynchronous: !(Shell.clipboardOpen || shellRoot._clipboardKeepAlive)
         source: "./layers/ClipboardVault.qml"
         onLoaded: {
             if (Shell.clipboardOpen && item) item.openNow();
@@ -383,10 +464,10 @@ QtObject {
         }
     }
 
-    // 5. On-Demand Top-Left ATLUS Clock HUD (Alt+Q / Alt+T 4s peek)
+    // 5. On-Demand Top-Left ATLUS Clock HUD (kept warm hidden across active Alt+Q Hub sessions for 0ms return; 0 MB idle!)
     property Loader clockLoader: Loader {
         id: clockLoader
-        active: shellRoot._clockShouldShow || shellRoot._clockKeepAlive
+        active: shellRoot._clockShouldShow || shellRoot._clockKeepAlive || Shell.dialogueHubOpen
         source: "./layers/ClockHud.qml"
         onLoaded: {
             if (shellRoot._clockShouldShow && item) item.openNow();
@@ -398,15 +479,15 @@ QtObject {
         function onClosedCompletely() {
             if (!shellRoot._clockShouldShow) {
                 shellRoot._clockKeepAlive = false;
-                shellRoot._reclaimTimer.restart();
+                if (!shellRoot._anyOverlayOpen) shellRoot._reclaimTimer.restart();
             }
         }
     }
 
-    // 5b. On-Demand P3R Party Battery HUD (Kotone Laptop + Walkman + Helios XD3 / Wireless Peripherals)
+    // 5b. On-Demand P3R Party Battery HUD (kept warm hidden across active Alt+Q Hub sessions for 0ms return; 0 MB idle!)
     property Loader batteryLoader: Loader {
         id: batteryLoader
-        active: shellRoot._clockShouldShow || shellRoot._batteryKeepAlive
+        active: shellRoot._clockShouldShow || shellRoot._batteryKeepAlive || Shell.dialogueHubOpen
         source: "./layers/PartyBatteryHud.qml"
         onLoaded: {
             if (shellRoot._clockShouldShow && item) item.openNow();
@@ -420,7 +501,7 @@ QtObject {
                 Qt.callLater(function() {
                     if (!shellRoot._clockShouldShow) {
                         shellRoot._batteryKeepAlive = false;
-                        shellRoot._reclaimTimer.restart();
+                        if (!shellRoot._anyOverlayOpen) shellRoot._reclaimTimer.restart();
                     }
                 });
             }

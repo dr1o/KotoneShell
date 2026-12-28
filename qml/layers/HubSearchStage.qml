@@ -59,6 +59,43 @@ Window {
     readonly property int visibleSlots: Math.max(5, Math.floor((height - listTopY - 110) / rowStep))
     property bool scrollAnimEnabled: true
     property bool bladeHoldVisible: false
+    property bool rightPanelPrewarmed: false
+    property bool rightPanelKeepWarm: false
+    property bool quitAfterClose: false
+    property real searchMouseX: 0.0
+    property real searchMouseY: 0.0
+
+    // Context prediction signal for Main.qml's Predictive Lifecycle Manager
+    readonly property string predictedTarget: {
+        if (!hubOpen || searchOpen || subMode !== "") return "";
+        var list = activeChoices;
+        if (currentIndex < 0 || currentIndex >= list.length) return "";
+        var id = list[currentIndex].id;
+        if (id === "search" || id === "audio" || id === "network" || id === "taskman" ||
+            id === "clipboard" || id === "mail" || id === "calendar") {
+            return id;
+        }
+        return "";
+    }
+
+    onPredictedTargetChanged: {
+        if (predictedTarget === "search") {
+            prewarmSearchPanelTimer.restart();
+        } else {
+            prewarmSearchPanelTimer.stop();
+        }
+    }
+
+    Timer {
+        id: prewarmSearchPanelTimer
+        interval: 390
+        repeat: false
+        onTriggered: {
+            if (win.hubOpen && !win.searchOpen && win.subMode === "" && win.predictedTarget === "search") {
+                win.rightPanelPrewarmed = true;
+            }
+        }
+    }
 
     // Smooth GPU scroll & 2-Layer Moving Active Bar physics (binding NEVER broken by JS assignment!)
     property real scrollOffset: scrollTop
@@ -94,9 +131,9 @@ Window {
     readonly property color pillTopStripe: isDh ? "#1DB978" : "#FA508B"
     readonly property color pillTextSelected: isDh ? "#0E7A4E" : "#FF5895"
 
-    // Pure 2-Color White <-> Pink Polarity + Official P3R Lagging Cyan Trail!
-    readonly property color pinkFace: Dat.Colors.brightPink            // #FF5D9E / #10B981
-    readonly property color pinkSlab: isDh ? "#066E4B" : "#C42466"
+    // Dynamic Tab-Synced 2-Color Polarity (smoothly interpolates across Q/E tabs & morphs back to Pink on Esc!)
+    readonly property color pinkFace: stageBackdrop.curAccentCol
+    readonly property color pinkSlab: stageBackdrop.curSlabCol
     readonly property color cyanTrail: isDh ? "#4ADE80" : "#00D8FF"
     readonly property color pureWhite: "#FFFFFF"
 
@@ -176,10 +213,11 @@ Window {
     ]
 
     readonly property var powerChoices: [
-        { id: "sleep",    label: "Sleep",       prompt: "Rest up for a bit! I'll keep everything tucked away until you're back." },
-        { id: "restart",  label: "Restart",     prompt: "Got it! A quick reboot should have everything running fresh again." },
-        { id: "shutdown", label: "Shut Down",   prompt: "Alright! Goodnight, Kotone — I'll shut everything down nice and safely." },
-        { id: "lock",     label: "Lock Screen", prompt: "Locking the terminal down! Nobody's getting past me while you're away." }
+        { id: "exit_shell", label: "Exit KotoneShell", prompt: "Signing off for now, Kotone! I'll restore your Windows taskbar and power down the S.E.E.S. overlay cleanly." },
+        { id: "sleep",      label: "Sleep",            prompt: "Rest up for a bit! I'll keep everything tucked away until you're back." },
+        { id: "restart",    label: "Restart",          prompt: "Got it! A quick reboot should have everything running fresh again." },
+        { id: "shutdown",   label: "Shut Down",        prompt: "Alright! Goodnight, Kotone — I'll shut everything down nice and safely." },
+        { id: "lock",       label: "Lock Screen",      prompt: "Locking the terminal down! Nobody's getting past me while you're away." }
     ]
 
     readonly property var activeChoices: {
@@ -275,6 +313,7 @@ Window {
     function prepareSearchState() {
         var initQ = Shell.searchInitialQuery || "";
         Shell.clearSearchInitialQuery();
+        stageBackdrop.tabColorAnimEnabled = false;
         if (initQ.length > 0) {
             searchMode = true;
             searchInput.text = initQ;
@@ -284,6 +323,8 @@ Window {
             searchInput.text = "";
             activeTab = 0;
         }
+        stageBackdrop.resetTabInstant();
+        if (rightCharcoalPanel.item) rightCharcoalPanel.item.snapTabLineup(activeTab);
         refreshSearchLists(true);
     }
 
@@ -293,6 +334,8 @@ Window {
         activeTab = next;
         searchMode = false;
         searchInput.text = "";
+        stageBackdrop.triggerTabWipe(delta);
+        if (rightCharcoalPanel.item) rightCharcoalPanel.item.triggerTabFlip(activeTab, delta);
         Sfx.play("cursor_menu");
         refreshSearchLists(true);
         keyScope.forceActiveFocus();
@@ -402,8 +445,13 @@ Window {
             else if (item.id === "calendar") Shell.openCalendarFromDialogue();
         } else if (menuPage === "power") {
             Sfx.play("confirm_2");
-            Shell.closeDialogueHub();
-            AudioBackend.powerAction(item.id);
+            if (item.id === "exit_shell") {
+                win.quitAfterClose = true;
+                Shell.closeDialogueHub();
+            } else {
+                Shell.closeDialogueHub();
+                AudioBackend.powerAction(item.id);
+            }
         }
     }
 
@@ -447,7 +495,18 @@ Window {
         win.show();
         win.raise();
         Sfx.play("hub_open");
-        stageBackdrop.playOpenHub();
+        if (Dat.Motion.canConsumeCircle("alttab")) {
+            stageBackdrop.playOpenHubFromAltTab(
+                Dat.Motion.circleHandoffX,
+                Dat.Motion.circleHandoffY,
+                Dat.Motion.circleHandoffR,
+                Dat.Motion.circleHandoffInnerAngle,
+                Dat.Motion.circleHandoffRingAngle
+            );
+            Dat.Motion.clearCircleHandoff();
+        } else {
+            stageBackdrop.playOpenHub();
+        }
         openHubAnim.restart();
         focusTimer.restart();
         graceTimer.restart();
@@ -458,6 +517,8 @@ Window {
     function openSearchDirect() {
         syncGeometry();
         stopAllStageAnims();
+        prewarmSearchPanelTimer.stop();
+        rightPanelKeepWarm = true;
         allowAutoClose = false;
         blinkSchedule.stop();
         blinkSeq.stop();
@@ -480,6 +541,8 @@ Window {
 
     function morphHubToSearch() {
         stopAllStageAnims();
+        prewarmSearchPanelTimer.stop();
+        rightPanelKeepWarm = true;
         allowAutoClose = false;
         blinkSchedule.stop();
         blinkSeq.stop();
@@ -494,6 +557,10 @@ Window {
 
     function morphSearchBackToHub() {
         stopAllStageAnims();
+        prewarmSearchPanelTimer.stop();
+        // Keep rightCharcoalPanel warm off-screen across the entire reverse morph
+        // so zero FBO/texture teardown ever stalls Frame 0 of morphT -> 0!
+        rightPanelKeepWarm = true;
         allowAutoClose = false;
         fileDebounce.stop();
         searchMode = false;
@@ -520,7 +587,8 @@ Window {
             if (morphT >= 0.5) {
                 closeSearchAnim.restart();
             } else {
-                stageBackdrop.playCloseHub();
+                stageBackdrop.stashCircleForHandoff();
+                stageBackdrop.playCloseHub(Shell.altTabOpen);
                 closeHubAnim.restart();
             }
         }
@@ -709,9 +777,6 @@ Window {
             script: {
                 if (win.hubOpen && !win.searchOpen) {
                     win.bladeHoldVisible = true;
-                    // Immediately wakes ClockHud, PartyBatteryHud, ActiveWindowsDock in sync with Stage 2!
-                    // (WalkmanPlayer delays its instant show by Dat.Motion.ms(235) to meet the landing blade!)
-                    Shell.onModalClosedCompletely();
                 }
             }
         }
@@ -720,6 +785,18 @@ Window {
             SequentialAnimation {
                 PauseAnimation { duration: Dat.Motion.ms(30) }
                 NumberAnimation { target: win; property: "hubEnterT"; to: 1.0; duration: Dat.Motion.ms(215); easing.type: Easing.OutQuint }
+            }
+            // Stagger sibling HUD win.show() 80ms after morphT launches so Frame 0 of the reverse morph
+            // has 100% exclusive main-thread & GPU priority (and renders in parallel on threaded D3D11)!
+            SequentialAnimation {
+                PauseAnimation { duration: 80 }
+                ScriptAction {
+                    script: {
+                        if (win.hubOpen && !win.searchOpen) {
+                            Shell.onModalClosedCompletely();
+                        }
+                    }
+                }
             }
         }
         ScriptAction {
@@ -744,8 +821,15 @@ Window {
         ScriptAction {
             script: {
                 if (!win.hubOpen && !win.searchOpen) {
+                    prewarmSearchPanelTimer.stop();
+                    win.rightPanelPrewarmed = false;
+                    win.rightPanelKeepWarm = false;
                     win.hide();
                     win.closedCompletely();
+                    if (win.quitAfterClose) {
+                        win.quitAfterClose = false;
+                        Shell.requestQuit();
+                    }
                 }
             }
         }
@@ -760,8 +844,15 @@ Window {
         ScriptAction {
             script: {
                 if (!win.hubOpen && !win.searchOpen) {
+                    prewarmSearchPanelTimer.stop();
+                    win.rightPanelPrewarmed = false;
+                    win.rightPanelKeepWarm = false;
                     win.hide();
                     win.closedCompletely();
+                    if (win.quitAfterClose) {
+                        win.quitAfterClose = false;
+                        Shell.requestQuit();
+                    }
                     Shell.onModalClosedCompletely();
                 }
             }
@@ -794,6 +885,7 @@ Window {
         visible: win.subMode === "" || win.subMode === "search" || win.searchOpen
         active: win.visible && (win.hubOpen || win.searchOpen)
         morphT: win.morphT
+        searchTabIndex: win.activeTab
         targetBarCenterX: win.activeRowCenterX
         targetBarCenterY: win.whiteBarY + win.barHeight * 0.5
         hubCircleX: Math.round(win.width * 0.56)
@@ -902,7 +994,7 @@ Window {
                 anchors.right: parent.right; anchors.rightMargin: 56; anchors.bottom: parent.bottom; anchors.bottomMargin: 32
                 width: 28; height: 14
                 source: AssetsBaseUrl + "dialogue/chevron.png"
-                fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true; cache: false
+                fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true; cache: true
                 property real bobY: 0
                 transform: Translate { y: chevron.bobY }
                 SequentialAnimation on bobY {
@@ -929,7 +1021,7 @@ Window {
             Image {
                 anchors.fill: parent
                 source: AssetsBaseUrl + "dialogue/choice_box_" + win.themeSuffix + ".png"
-                fillMode: Image.Stretch; smooth: true; mipmap: true; cache: false
+                fillMode: Image.Stretch; smooth: true; mipmap: true; cache: true
             }
 
             Row {
@@ -943,11 +1035,54 @@ Window {
                 }
             }
 
+            // 2-Layer Moving Selection Bar inside Alt+Q Choice Box (Fast Front Blush-White + Lagging Electric-Cyan Trail!)
+            Item {
+                id: hubChoiceBarWrap
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                anchors.leftMargin: 58; anchors.rightMargin: 76; anchors.topMargin: 44
+                height: Math.max(41, win.activeChoices.length * 46 - 5)
+                z: 1
+
+                readonly property real targetY: win.currentIndex * 46
+                property real frontY: targetY
+                Behavior on frontY { NumberAnimation { duration: Dat.Motion.ms(90); easing.type: Easing.OutQuint } }
+                property real lagY: targetY
+                Behavior on lagY { NumberAnimation { duration: Dat.Motion.ms(215); easing.type: Easing.OutCubic } }
+
+                // Layer 1 (Behind): Lagging Kotone-Pink / Dark-Hour Trail Bar stretching across stepped rows!
+                Rectangle {
+                    readonly property real topE: Math.min(hubChoiceBarWrap.frontY, hubChoiceBarWrap.lagY) - 4
+                    readonly property real botE: Math.max(hubChoiceBarWrap.frontY + 41, hubChoiceBarWrap.lagY + 41)
+                    x: 0
+                    y: Math.round(topE)
+                    width: parent.width
+                    height: Math.max(41, Math.round(botE - topE))
+                    radius: 2
+                    color: win.pillTopStripe
+                    antialiasing: true
+                }
+
+                // Layer 2 (Front): Fast Pure Blush-White Active Choice Pill (clean single 4px top lip at rest!)
+                Rectangle {
+                    x: 0
+                    y: Math.round(hubChoiceBarWrap.frontY)
+                    width: parent.width
+                    height: 41
+                    radius: 2
+                    color: win.pillBg
+                    clip: true
+                    antialiasing: true
+
+                    Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 2; color: "#22000000" }
+                }
+            }
+
             Column {
                 id: choiceCol
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                 anchors.leftMargin: 58; anchors.rightMargin: 76; anchors.topMargin: 44
                 spacing: 5
+                z: 2
 
                 Repeater {
                     model: win.activeChoices
@@ -957,14 +1092,6 @@ Window {
                         required property int index
                         width: choiceCol.width; height: 41
                         property bool isSelected: win.currentIndex === index
-
-                        Rectangle {
-                            anchors.fill: parent; radius: 2; antialiasing: true; color: win.pillBg; clip: true
-                            opacity: optRow.isSelected ? 1.0 : 0.0
-                            Behavior on opacity { NumberAnimation { duration: 85; easing.type: Easing.OutQuad } }
-                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 4; color: win.pillTopStripe }
-                            Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 2; color: "#22000000" }
-                        }
 
                         Text {
                             anchors.centerIn: parent; anchors.verticalCenterOffset: optRow.isSelected ? 1 : 0
@@ -1153,7 +1280,12 @@ Window {
 
         Rectangle {
             anchors.fill: parent
-            color: win.pinkFace; antialiasing: true
+            antialiasing: true
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: stageBackdrop.curFaceTop }
+                GradientStop { position: 1.0; color: stageBackdrop.curFaceBot }
+            }
             transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.16, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
         }
 
@@ -1229,7 +1361,7 @@ Window {
                         Text {
                             anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                             text: win.searchMode ? "Type app, file, math, URL, > cmd..." : "Press / or Tab to search..."
-                            color: win.searchMode ? "#99FF5D9E" : "#EEFFFFFF"
+                            color: win.searchMode ? Qt.rgba(win.pinkFace.r, win.pinkFace.g, win.pinkFace.b, 0.62) : "#EEFFFFFF"
                             font.family: Dat.Colors.fontUI; font.pixelSize: 12; font.italic: true
                             visible: searchInput.text === ""
                         }
@@ -1266,6 +1398,16 @@ Window {
         anchors.fill: parent
         z: 8
         visible: win.searchPanelT > 0.002 || win.appsSlideT > 0.002 || stageBackdrop.whiteBarExpandT > 0.002
+
+        HoverHandler {
+            enabled: win.searchOpen
+            onPointChanged: {
+                if (win.width > 0 && win.height > 0) {
+                    win.searchMouseX = ((point.position.x / win.width) - 0.5) * 2.0;
+                    win.searchMouseY = ((point.position.y / win.height) - 0.5) * 2.0;
+                }
+            }
+        }
 
         Item {
             x: 0; y: 0
@@ -1450,20 +1592,32 @@ Window {
             }
         }
 
-        // 4E. RIGHT CHARCOAL-SLATE PLANE + KOTONE GLASS SHARDS (Lazy-loaded ONLY while Search is open — 0 MB idle!)
+        // 4E. RIGHT SLATE-GRAY PLANE + KOTONE GLASS SHARDS (Predictively pre-warmed async in Alt+Q,
+        //     kept warm off-screen across reverse morph, unloaded to 0 MB idle on full stage close!)
         Loader {
             id: rightCharcoalPanel
-            active: win.searchOpen || win.searchPanelT > 0.002
+            readonly property bool needVisible: win.searchOpen || win.searchPanelT > 0.002
+            active: needVisible || win.rightPanelPrewarmed || win.rightPanelKeepWarm
+            asynchronous: !needVisible
+            visible: needVisible
             x: stageBackdrop.searchDividerX - 18
             y: 0
             width: win.width - x + 2
             height: win.height
             z: 8
             transform: Translate { x: (1.0 - win.searchPanelT) * (rightCharcoalPanel.width + 48) }
+            onLoaded: {
+                if (item) item.snapTabLineup(win.activeTab);
+            }
             sourceComponent: Component {
                 Wid.KotoneGlassShards {
                     anchors.fill: parent
                     active: win.visible && win.searchOpen
+                    activeTab: win.activeTab
+                    mouseNormX: win.searchMouseX
+                    mouseNormY: win.searchMouseY
+                    accentSlab: win.pinkSlab
+                    accentBright: win.pinkFace
                     headerTag: (win.searchMode ? "SEARCH" : win.tabTitles[win.activeTab]) + "  ·  " + win.mainItems.length
                     activeItemName: win.activeItem ? (win.activeItem.name || "KOTONE SHELL") : "KOTONE SHELL"
                     activeItemMeta: win.activeItem

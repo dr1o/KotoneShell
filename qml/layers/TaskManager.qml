@@ -300,23 +300,37 @@ Window {
                     }
                 }
 
-                // Gliding Pure-White Active Row Bar with Electric Cyan Top Glow
-                Rectangle {
+                // 2-Layer Moving Selection Bar: Fast White Front Bar + Lagging Electric-Cyan Trail Bar!
+                Item {
+                    id: tmBarTrack
                     visible: win.procList.length > 0
-                    x: 0
-                    y: win.selectedIdx * 46 + 1
+                    x: 0; y: 0
                     width: Math.round(win.width * 0.475)
-                    height: 42
-                    color: "#FFFFFF"
+                    height: procCol.implicitHeight + 16
                     z: 0
-                    Behavior on y { NumberAnimation { duration: 130; easing.type: Easing.OutExpo } }
+
+                    readonly property real targetY: win.selectedIdx * 46 + 1
+                    property real frontY: targetY
+                    Behavior on frontY { NumberAnimation { duration: Dat.Motion.ms(95); easing.type: Easing.OutQuint } }
+                    property real lagY: targetY
+                    Behavior on lagY { NumberAnimation { duration: Dat.Motion.ms(225); easing.type: Easing.OutCubic } }
 
                     Rectangle {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: 4
+                        readonly property real topE: Math.min(tmBarTrack.frontY, tmBarTrack.lagY) - 5
+                        readonly property real botE: Math.max(tmBarTrack.frontY + 42, tmBarTrack.lagY + 42)
+                        x: 0
+                        y: Math.round(topE)
+                        width: parent.width
+                        height: Math.max(42, Math.round(botE - topE))
                         color: win.activeCyan
+                    }
+
+                    Rectangle {
+                        x: 0
+                        y: Math.round(tmBarTrack.frontY)
+                        width: parent.width
+                        height: 42
+                        color: "#FFFFFF"
                     }
                 }
 

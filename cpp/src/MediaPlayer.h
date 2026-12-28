@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <atomic>
 
 class MediaPlayerBackend : public QObject {
     Q_OBJECT
@@ -15,6 +16,7 @@ class MediaPlayerBackend : public QObject {
     Q_PROPERTY(QString coverUrl READ thumbnailUrl NOTIFY mediaChanged)
 public:
     explicit MediaPlayerBackend(QObject *parent = nullptr);
+    ~MediaPlayerBackend() override;
 
     bool hasMedia() const { return m_hasMedia; }
     bool isPlaying() const { return m_isPlaying; }
@@ -38,4 +40,8 @@ private:
     QString m_artist;
     QString m_album;
     QString m_thumbUrl;
+    QString m_lastTrackKey;
+    int m_coverRev = 0;
+    std::atomic<bool> m_busy{false};
+    std::atomic<bool> m_alive{true};
 };

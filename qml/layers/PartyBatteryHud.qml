@@ -35,22 +35,58 @@ Window {
 
     signal closedCompletely()
 
+    Timer {
+        id: raiseTimer
+        interval: 65
+        repeat: false
+        onTriggered: {
+            if (win.visible && win.shouldShow) {
+                WindowHelper.showPassiveOsd(win);
+            }
+        }
+    }
+
+    Connections {
+        target: Shell
+        function onDialogueActivated() {
+            if (win.visible && win.shouldShow) {
+                WindowHelper.showPassiveOsd(win);
+            }
+        }
+    }
+
+    Timer {
+        id: deferredRefreshTimer
+        interval: 240
+        repeat: false
+        onTriggered: {
+            if (win.visible && win.shouldShow) {
+                BatteryParty.refresh();
+            }
+        }
+    }
+
     function openNow() {
         var geo = WindowHelper.activeScreenGeometry();
         // Right-hand side of screen (authentic P3R battle placement — Kotone faces inward!)
         win.x = geo.x + geo.width - win.width - 18;
         win.y = geo.y + 82;
         wrap.slideX = win.width + 36;
-        BatteryParty.refresh();
+        closeAnim.stop();
+        // Defer Win32 battery/device polling off Frame 0 so slide-in & Search->Hub morph stay 144 FPS!
+        if (BatteryParty.devices.length === 0) BatteryParty.refresh();
+        else deferredRefreshTimer.restart();
         BatteryParty.setLivePolling(true);
         win.show();
-        win.raise();
+        WindowHelper.showPassiveOsd(win);
+        raiseTimer.restart();
         openAnim.restart();
     }
 
     onShouldShowChanged: {
         if (shouldShow) openNow();
         else {
+            deferredRefreshTimer.stop();
             BatteryParty.setLivePolling(false);
             closeAnim.restart();
         }

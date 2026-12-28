@@ -55,7 +55,8 @@ Window {
         }
         ScriptAction {
             script: {
-                if (win.targetHwnd > 0) {
+                // Never steal focus back to the previous app if user already reopened Alt+Tab / Hub / Search!
+                if (win.targetHwnd > 0 && !Shell.altTabOpen && !Shell.dialogueHubOpen && !Shell.searchAppOpen) {
                     ActiveWindows.activateWindow(win.targetHwnd);
                 }
             }

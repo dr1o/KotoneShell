@@ -88,7 +88,7 @@ static bool sendIpc(const QString &cmd) {
 
 int main(int argc, char *argv[]) {
     qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
-    qputenv("QSG_RENDER_LOOP", "basic");
+    qputenv("QSG_RENDER_LOOP", "threaded");
 
     // Enable 4x MSAA before QApplication
     QSurfaceFormat fmt;

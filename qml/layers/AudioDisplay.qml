@@ -557,29 +557,43 @@ Window {
                 }
             }
 
-            // Smoothly Gliding Full-Width Pure-White Active-Row Bar + Electric Cyan Top Glow!
-            Rectangle {
-                id: glidingActiveBar
-                x: 0
-                y: win.activeRow * 56 + 1
+            // 2-Layer Moving Selection Bar: Fast Pure-White Front Bar + Lagging Electric-Cyan Trail Bar!
+            Item {
+                id: configBarTrack
+                x: 0; y: 0
                 width: Math.round(win.width * 0.60)
-                height: 50
-                radius: 6
-                color: "#FFFFFF"
-                clip: true
-                antialiasing: true
+                height: rowsCol.implicitHeight + 16
                 z: 0
-                Behavior on y { NumberAnimation { duration: 155; easing.type: Easing.OutExpo } }
 
+                readonly property real targetY: win.activeRow * 56 + 1
+                property real frontY: targetY
+                Behavior on frontY { NumberAnimation { duration: Dat.Motion.ms(95); easing.type: Easing.OutQuint } }
+                property real lagY: targetY
+                Behavior on lagY { NumberAnimation { duration: Dat.Motion.ms(225); easing.type: Easing.OutCubic } }
+
+                // Layer 1 (Behind): Lagging Electric-Cyan Trail Bar stretching across stepped rows!
                 Rectangle {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 6
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: win.activeCyan }
-                        GradientStop { position: 1.0; color: "#005CF2FF" }
-                    }
+                    readonly property real topE: Math.min(configBarTrack.frontY, configBarTrack.lagY) - 6
+                    readonly property real botE: Math.max(configBarTrack.frontY + 50, configBarTrack.lagY + 50)
+                    x: 0
+                    y: Math.round(topE)
+                    width: parent.width
+                    height: Math.max(50, Math.round(botE - topE))
+                    radius: 6
+                    color: win.activeCyan
+                    antialiasing: true
+                }
+
+                // Layer 2 (Front): Fast Pure-White Active-Row Bar
+                Rectangle {
+                    id: glidingActiveBar
+                    x: 0
+                    y: Math.round(configBarTrack.frontY)
+                    width: parent.width
+                    height: 50
+                    radius: 6
+                    color: "#FFFFFF"
+                    antialiasing: true
                 }
             }
 

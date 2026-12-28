@@ -13,6 +13,13 @@ Item {
     property bool active: false
     property real morphT: 0.0
     property bool directSearchMode: false
+    property int searchTabIndex: 0
+    property int tabWipeDir: 1
+    property real tabWipeT: 0.0
+    property bool tabColorAnimEnabled: true
+    property color wipeColTop: "#FF74AE"
+    property color wipeColMid: "#FF5D9E"
+    property color wipeColBot: "#DE2E78"
 
     // Hub resting layout
     property real hubCircleX: width * 0.56
@@ -34,12 +41,18 @@ Item {
 
     // Pure GPU motion properties
     property real ribbonSlide: 0.0
+    property real ribbonBreath: 0.0
     property real arcMorph: 0.0
     property real entryRingSpin: -52.0
     property real idleRingAngle: 0.0
     property real circleSlide: 0.0
     property real targetInnerAngle: 10.0
     property bool innerSpinAnimEnabled: true
+    property real circleHandoffT: 1.0
+    property real handoffStartX: 0.0
+    property real handoffStartY: 0.0
+    property real handoffStartScale: 1.0
+    property bool hideCircleForHandoff: false
 
     // Interpolated Ribbon -> Highway transforms (pure GPU!)
     readonly property real curPivotX: hubCircleX + (searchHighwayCenterX - hubCircleX) * morphT
@@ -47,7 +60,8 @@ Item {
     readonly property real curAngle: hubRibbonAngle + (searchHighwayAngle - hubRibbonAngle) * morphT
     readonly property real curThickness: hubRibbonThickness + (searchHighwayThickness - hubRibbonThickness) * morphT
     readonly property real hubGapStop: circleRadius + Math.round(circleRadius * 0.34)
-    readonly property real curGapStop: hubGapStop * Math.max(0.0, 1.0 - morphT * 1.18)
+    readonly property real breathShift: ribbonBreath * 18.0 * Math.max(0.0, 1.0 - morphT * 2.0)
+    readonly property real curGapStop: Math.max(0.0, (hubGapStop - breathShift) * Math.max(0.0, 1.0 - morphT * 1.18))
     readonly property real tipScaleX: Math.max(0.0, 1.0 - morphT * 1.35)
     readonly property real tipScaleY: curThickness / 172.0
     readonly property real armLen: Math.max(width, height) * 1.45
@@ -62,17 +76,124 @@ Item {
     // Pure GPU uniform scale contraction for the converging white half-arcs (4.6x -> 1.0x!)
     readonly property real arcConvergeScale: 4.6 + (1.0 - 4.6) * arcMorph
 
-    // True Atlus Circle-to-Bar Unroll (100% ROUND!)
+    // True Atlus Circle-to-Bar Unroll (100% ROUND!) + Seamless Alt+Tab -> Alt+Q Circle Glide!
     readonly property real circleMoveT: Math.max(0.0, Math.min(1.0, morphT / 0.50))
     readonly property real whiteBarExpandT: Math.max(0.0, Math.min(1.0, (morphT - 0.42) / 0.58))
-    readonly property real circleCurX: hubCircleX + (targetBarCenterX - hubCircleX) * circleMoveT
-    readonly property real circleCurY: hubCircleY + (targetBarCenterY - hubCircleY) * circleMoveT
-    readonly property real uniformCircleScale: Math.max(0.0, 1.0 - Math.max(0.0, (morphT - 0.48) / 0.34))
+    readonly property real baseHubX: handoffStartX + (hubCircleX - handoffStartX) * circleHandoffT
+    readonly property real baseHubY: handoffStartY + (hubCircleY - handoffStartY) * circleHandoffT
+    readonly property real handoffScale: handoffStartScale + (1.0 - handoffStartScale) * circleHandoffT
+    readonly property real circleCurX: baseHubX + (targetBarCenterX - baseHubX) * circleMoveT
+    readonly property real circleCurY: baseHubY + (targetBarCenterY - baseHubY) * circleMoveT
+    readonly property real uniformCircleScale: handoffScale * Math.max(0.0, 1.0 - Math.max(0.0, (morphT - 0.48) / 0.34))
 
-    // Strictly 2-color, 2-layer Kotone Bright-Pink Ramp
+    // 2-Color Hub Ramp + 4-Tab TUTORIAL-Style Gradual Gradation Palettes (smoothly interpolated!)
     readonly property bool isDh: Dat.Colors.darkHour
-    readonly property color curFaceCol: Dat.Colors.brightPink            // #FF5D9E / #10B981
-    readonly property color curSlabCol: isDh ? "#066E4B" : "#C42466"
+    readonly property color hubFaceCol: Dat.Colors.brightPink            // #FF5D9E / #10B981
+    readonly property color hubSlabCol: isDh ? "#066E4B" : "#C42466"
+
+    function mixCol(a, b, t) {
+        var k = Math.max(0.0, Math.min(1.0, t));
+        return Qt.rgba(
+            a.r + (b.r - a.r) * k,
+            a.g + (b.g - a.g) * k,
+            a.b + (b.b - a.b) * k,
+            a.a + (b.a - a.a) * k
+        );
+    }
+
+    // Tab 0: APPS (Kotone Bright Pink) | Tab 1: FREQUENT (Daily Life Sunset Coral-Amber)
+    // Tab 2: FILES (Tartarus Emerald)  | Tab 3: SETTINGS (Velvet Room Violet)
+    readonly property color targetTabTop: {
+        if (searchTabIndex === 1) return "#FF8644";
+        if (searchTabIndex === 2) return isDh ? "#FF74AE" : "#1CD494";
+        if (searchTabIndex === 3) return "#9564FF";
+        return isDh ? "#2CE0A4" : "#FF74AE";
+    }
+    readonly property color targetTabMid: {
+        if (searchTabIndex === 1) return isDh ? "#E84B5F" : "#F7536A";
+        if (searchTabIndex === 2) return isDh ? "#FF5D9E" : "#0FA87C";
+        if (searchTabIndex === 3) return "#6E3EEB";
+        return isDh ? "#10B981" : "#FF5D9E";
+    }
+    readonly property color targetTabBot: {
+        if (searchTabIndex === 1) return isDh ? "#B82658" : "#D42D6B";
+        if (searchTabIndex === 2) return isDh ? "#DE2E78" : "#0B6E75";
+        if (searchTabIndex === 3) return "#4622B0";
+        return isDh ? "#087E57" : "#DE2E78";
+    }
+    readonly property color targetTabSlab: {
+        if (searchTabIndex === 1) return isDh ? "#8C1C34" : "#B02538";
+        if (searchTabIndex === 2) return isDh ? "#C42466" : "#065C47";
+        if (searchTabIndex === 3) return "#351782";
+        return isDh ? "#066E4B" : "#C42466";
+    }
+    readonly property color targetTabAccent: {
+        if (searchTabIndex === 1) return isDh ? "#F0525E" : "#F24C62";
+        if (searchTabIndex === 2) return isDh ? "#FF5D9E" : "#10A87A";
+        if (searchTabIndex === 3) return "#7342ED";
+        return isDh ? "#10B981" : "#FF5D9E";
+    }
+
+    property color animTabTop: targetTabTop
+    Behavior on animTabTop {
+        enabled: root.tabColorAnimEnabled
+        ColorAnimation { duration: Dat.Motion.ms(265); easing.type: Easing.OutCubic }
+    }
+    property color animTabMid: targetTabMid
+    Behavior on animTabMid {
+        enabled: root.tabColorAnimEnabled
+        ColorAnimation { duration: Dat.Motion.ms(265); easing.type: Easing.OutCubic }
+    }
+    property color animTabBot: targetTabBot
+    Behavior on animTabBot {
+        enabled: root.tabColorAnimEnabled
+        ColorAnimation { duration: Dat.Motion.ms(265); easing.type: Easing.OutCubic }
+    }
+    property color animTabSlab: targetTabSlab
+    Behavior on animTabSlab {
+        enabled: root.tabColorAnimEnabled
+        ColorAnimation { duration: Dat.Motion.ms(265); easing.type: Easing.OutCubic }
+    }
+    property color animTabAccent: targetTabAccent
+    Behavior on animTabAccent {
+        enabled: root.tabColorAnimEnabled
+        ColorAnimation { duration: Dat.Motion.ms(265); easing.type: Easing.OutCubic }
+    }
+
+    // Smooth bidirectional blend: Alt+Q (morphT=0) is pure flat Kotone Bright Pink;
+    // Search (morphT=1) carries the active tab's smooth 3-stop gradual gradation!
+    readonly property color curFaceTop: mixCol(hubFaceCol, animTabTop, morphT)
+    readonly property color curFaceMid: mixCol(hubFaceCol, animTabMid, morphT)
+    readonly property color curFaceBot: mixCol(hubFaceCol, animTabBot, morphT)
+    readonly property color curFaceCol: curFaceMid
+    readonly property color curSlabCol: mixCol(hubSlabCol, animTabSlab, morphT)
+    readonly property color curAccentCol: mixCol(hubFaceCol, animTabAccent, morphT)
+
+    function resetTabInstant() {
+        tabWipeAnim.stop();
+        tabWipeT = 0.0;
+        tabColorAnimEnabled = false;
+        // Re-evaluating the bound properties immediately snaps without animation
+        tabColorAnimEnabled = true;
+    }
+
+    function triggerTabWipe(dir) {
+        tabWipeDir = (dir >= 0) ? 1 : -1;
+        wipeColTop = targetTabTop;
+        wipeColMid = targetTabMid;
+        wipeColBot = targetTabBot;
+        tabWipeAnim.restart();
+    }
+
+    NumberAnimation {
+        id: tabWipeAnim
+        target: root
+        property: "tabWipeT"
+        from: 0.0
+        to: 1.0
+        duration: Dat.Motion.ms(290)
+        easing.type: Easing.OutCubic
+    }
 
     readonly property color ringWhite: "#FFFFFF"
     readonly property color seesGrey: isDh ? "#6B7D76" : "#8D848B"
@@ -90,11 +211,22 @@ Item {
         { ch: ".", deg: +34.0 }
     ]
 
+    function stashCircleForHandoff() {
+        Dat.Motion.stashCircle("hub", hubCircleX, hubCircleY, circleRadius, targetInnerAngle, idleRingAngle);
+    }
+
     function playOpenHub() {
         closeAnim.stop();
         closeSearchDirectAnim.stop();
+        openHubFromAltTabAnim.stop();
         directSearchMode = false;
+        hideCircleForHandoff = false;
+        circleHandoffT = 1.0;
+        handoffStartX = hubCircleX;
+        handoffStartY = hubCircleY;
+        handoffStartScale = 1.0;
         ribbonSlide = 0.0;
+        ribbonBreath = 0.0;
         arcMorph = 0.0;
         entryRingSpin = -52.0;
         circleSlide = 0.0;
@@ -102,6 +234,28 @@ Item {
         targetInnerAngle = 10.0;
         innerSpinAnimEnabled = true;
         openHubAnim.restart();
+    }
+
+    function playOpenHubFromAltTab(startX, startY, startR, startInnerAng, startRingAng) {
+        closeAnim.stop();
+        closeSearchDirectAnim.stop();
+        openHubAnim.stop();
+        directSearchMode = false;
+        hideCircleForHandoff = false;
+        ribbonSlide = 0.0;
+        ribbonBreath = 0.0;
+        arcMorph = 1.0;
+        entryRingSpin = 0.0;
+        circleSlide = 1.0;
+        handoffStartX = startX;
+        handoffStartY = startY;
+        handoffStartScale = Math.max(0.2, startR / Math.max(1.0, circleRadius));
+        circleHandoffT = 0.0;
+        idleRingAngle = startRingAng;
+        innerSpinAnimEnabled = false;
+        targetInnerAngle = startInnerAng;
+        innerSpinAnimEnabled = true;
+        openHubFromAltTabAnim.restart();
     }
 
     function playOpenSearchDirect() {
@@ -115,9 +269,11 @@ Item {
         openSearchDirectAnim.restart();
     }
 
-    function playCloseHub() {
+    function playCloseHub(handoffToAltTab) {
         openHubAnim.stop();
+        openHubFromAltTabAnim.stop();
         openSearchDirectAnim.stop();
+        hideCircleForHandoff = Boolean(handoffToAltTab);
         closeAnim.restart();
     }
 
@@ -139,6 +295,12 @@ Item {
             PauseAnimation { duration: Dat.Motion.ms(35) }
             NumberAnimation { target: root; property: "circleSlide"; from: 0.0; to: 1.0; duration: Dat.Motion.ms(240); easing.type: Easing.OutQuint }
         }
+    }
+
+    ParallelAnimation {
+        id: openHubFromAltTabAnim
+        NumberAnimation { target: root; property: "ribbonSlide"; from: 0.0; to: 1.0; duration: Dat.Motion.ms(230); easing.type: Easing.OutQuint }
+        NumberAnimation { target: root; property: "circleHandoffT"; from: 0.0; to: 1.0; duration: Dat.Motion.ms(245); easing.type: Easing.OutQuint }
     }
 
     ParallelAnimation {
@@ -167,6 +329,17 @@ Item {
         to: 360
         duration: 54000
         loops: Animation.Infinite
+    }
+
+    // Subtle slow Alt+Q diagonal ribbon breathing: moves ~18px closer toward the circle
+    // (never touching it!), holds briefly, then eases smoothly back to the static resting gap.
+    SequentialAnimation on ribbonBreath {
+        running: root.active && root.visible && root.morphT < 0.05 && root.ribbonSlide > 0.99
+        loops: Animation.Infinite
+        PauseAnimation { duration: 450 }
+        NumberAnimation { to: 1.0; duration: 3400; easing.type: Easing.InOutSine }
+        PauseAnimation { duration: 250 }
+        NumberAnimation { to: 0.0; duration: 3400; easing.type: Easing.InOutSine }
     }
 
     // Reusable STATIC swallowtail tip (66x172 constant geometry — tessellated ONCE, scaled purely on GPU!)
@@ -257,7 +430,7 @@ Item {
             }
         }
 
-        // ── LAYER 2 (z: 1): BOTH BRIGHT-PINK FRONT FACES (Always cleanly above BOTH slabs!) ──
+        // ── LAYER 2 (z: 1): BOTH FRONT FACES WITH SMOOTH 3-STOP GRADUAL GRADATION ──
         Item {
             z: 1
 
@@ -271,15 +444,20 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: root.curFaceCol
                     antialiasing: true
+                    gradient: Gradient {
+                        orientation: Gradient.Vertical
+                        GradientStop { position: 0.0;  color: root.curFaceTop }
+                        GradientStop { position: 0.48; color: root.curFaceMid }
+                        GradientStop { position: 1.0;  color: root.curFaceBot }
+                    }
                 }
 
                 SwallowtailCap {
                     visible: root.tipScaleX > 0.01
                     x: parent.width - 1
                     y: 0
-                    fillCol: root.curFaceCol
+                    fillCol: root.curFaceMid
                     flipRight: false
                     transform: Scale { xScale: root.tipScaleX; yScale: root.tipScaleY }
                 }
@@ -295,17 +473,54 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: root.curFaceCol
                     antialiasing: true
+                    gradient: Gradient {
+                        orientation: Gradient.Vertical
+                        GradientStop { position: 0.0;  color: root.curFaceTop }
+                        GradientStop { position: 0.48; color: root.curFaceMid }
+                        GradientStop { position: 1.0;  color: root.curFaceBot }
+                    }
                 }
 
                 SwallowtailCap {
                     visible: root.tipScaleX > 0.01
                     x: -66 * root.tipScaleX + 1
                     y: 0
-                    fillCol: root.curFaceCol
+                    fillCol: root.curFaceMid
                     flipRight: true
                     transform: Scale { xScale: root.tipScaleX; yScale: root.tipScaleY }
+                }
+            }
+        }
+
+        // ── LAYER 3 (z: 2): DIRECTIONAL GRADUAL-GRADATION TAB WIPE (Q = right->left, E = left->right) ──
+        // Pure-GPU feathered curtain clipped seamlessly across the unbroken -62 deg highway!
+        Item {
+            id: tabWipeClip
+            z: 2
+            visible: root.morphT > 0.75 && root.tabWipeT > 0.001 && root.tabWipeT < 0.999
+            x: -root.armLen
+            y: -root.curThickness * 0.5
+            width: root.armLen * 2
+            height: root.curThickness
+            clip: true
+
+            Rectangle {
+                readonly property real bandH: root.curThickness * 1.45
+                readonly property real startY: root.tabWipeDir > 0 ? -bandH : root.curThickness
+                readonly property real endY: root.tabWipeDir > 0 ? root.curThickness : -bandH
+                x: 0
+                y: startY + (endY - startY) * root.tabWipeT
+                width: parent.width
+                height: bandH
+                opacity: Math.sin(root.tabWipeT * Math.PI)
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.00; color: "transparent" }
+                    GradientStop { position: 0.24; color: Qt.rgba(root.wipeColTop.r, root.wipeColTop.g, root.wipeColTop.b, 0.52) }
+                    GradientStop { position: 0.50; color: Qt.rgba(1.0, 1.0, 1.0, 0.30) }
+                    GradientStop { position: 0.76; color: Qt.rgba(root.wipeColBot.r, root.wipeColBot.g, root.wipeColBot.b, 0.44) }
+                    GradientStop { position: 1.00; color: "transparent" }
                 }
             }
         }
@@ -316,7 +531,7 @@ Item {
     // =========================================================================
     Item {
         id: outerRingMorphContainer
-        visible: !root.directSearchMode && root.uniformCircleScale > 0.01
+        visible: !root.directSearchMode && !root.hideCircleForHandoff && root.uniformCircleScale > 0.01
         x: root.circleCurX - root.circleRadius
         y: root.circleCurY - root.circleRadius
         width: root.circleRadius * 2
@@ -399,7 +614,7 @@ Item {
     // =========================================================================
     Item {
         id: innerDiscCarrier
-        visible: !root.directSearchMode && root.uniformCircleScale > 0.01
+        visible: !root.directSearchMode && !root.hideCircleForHandoff && root.uniformCircleScale > 0.01
         x: root.circleCurX - root.innerRadius
         y: root.circleCurY - root.innerRadius
         width: root.innerRadius * 2
