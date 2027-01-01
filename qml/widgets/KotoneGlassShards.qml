@@ -30,28 +30,29 @@ Item {
     property real parY: mouseNormY
     Behavior on parY { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
-    // Gradual constant weightless drift for Kotone & her shadow inside the main glass shard
+    // Gradual constant weightless drift for Kotone & her shadow inside the main glass shard (+60% more noticeable!)
     property real heroDriftY: 0.0
     property real shadowDriftX: 0.0
     SequentialAnimation on heroDriftY {
         running: root.active && root.visible
         loops: Animation.Infinite
-        NumberAnimation { to: -5.5; duration: 5400; easing.type: Easing.InOutSine }
-        NumberAnimation { to:  5.5; duration: 5400; easing.type: Easing.InOutSine }
+        NumberAnimation { to: -9.0; duration: 4300; easing.type: Easing.InOutSine }
+        NumberAnimation { to:  9.0; duration: 4300; easing.type: Easing.InOutSine }
     }
     SequentialAnimation on shadowDriftX {
         running: root.active && root.visible
         loops: Animation.Infinite
-        NumberAnimation { to: -8.5; duration: 6400; easing.type: Easing.InOutSine }
-        NumberAnimation { to:  7.5; duration: 6400; easing.type: Easing.InOutSine }
+        NumberAnimation { to: -13.5; duration: 5100; easing.type: Easing.InOutSine }
+        NumberAnimation { to:  12.5; duration: 5100; easing.type: Easing.InOutSine }
     }
 
     readonly property bool isDh: Dat.Colors.darkHour
-    readonly property color slateGrayBg: isDh ? "#1E2E2B" : "#3B404C"
-    readonly property color glassTopCol: isDh ? "#3D5B55" : "#7A8291"
-    readonly property color glassBotCol: isDh ? "#263B37" : "#58606F"
-    readonly property color cornerCharcoal: isDh ? "#131F1D" : "#22252E"
-    property color accentSlab: isDh ? "#10B981" : "#D81B5B"
+    readonly property bool isMakoto: Dat.Colors.makoto
+    readonly property color slateGrayBg: isDh ? "#1E2E2B" : (isMakoto ? "#243045" : "#3B404C")
+    readonly property color glassTopCol: isDh ? "#3D5B55" : (isMakoto ? "#4C6B94" : "#7A8291")
+    readonly property color glassBotCol: isDh ? "#263B37" : (isMakoto ? "#2E4669" : "#58606F")
+    readonly property color cornerCharcoal: isDh ? "#131F1D" : (isMakoto ? "#101B2E" : "#22252E")
+    property color accentSlab: isDh ? "#10B981" : (isMakoto ? "#005CE6" : "#D81B5B")
     property color accentBright: Dat.Colors.brightPink
     readonly property color activeCyan: isDh ? "#4ADE80" : "#00F0FF"
     readonly property color inkDeep: isDh ? "#072219" : "#160610"
@@ -66,9 +67,40 @@ Item {
     readonly property real gxBotR: Math.round(root.width * 0.74)
     readonly property real gyBevelR: Math.round(root.height * 0.73)
 
-    // Pixel-exact size sync: portrait bbox is 1525/2048 = 0.7446 of canvas height, shadow bbox is 1024/1024 = 1.0
+    // Pixel-exact size sync: all 4 Kotone portraits & duotone shadows share identical 960x960 aligned canvases
     readonly property real portraitCanvasH: Math.min(root.height * 0.92, 975)
-    readonly property real shadowCanvasH: Math.round(portraitCanvasH * 0.745)
+
+    // 4-Tab Hero Kotone Shard Swap State (0=Esa, 1=Shiosakana, 2=Blackwing/PatManDX, 3=Ely)
+    property int displayedKotoneTab: 0
+    property int pendingKotoneTab: 0
+    property int heroSwapDir: 1
+    property real heroSwapX: 0.0
+    property real shadowSwapX: 0.0
+    property real heroSwapAlpha: 1.0
+    property real heroGlintAlpha: 0.0
+
+    SequentialAnimation {
+        id: heroSwapSeq
+        ParallelAnimation {
+            NumberAnimation { target: root; property: "heroSwapX";      to: root.heroSwapDir * 48; duration: Dat.Motion.ms(90); easing.type: Easing.InCubic }
+            NumberAnimation { target: root; property: "shadowSwapX";    to: root.heroSwapDir * 76; duration: Dat.Motion.ms(90); easing.type: Easing.InCubic }
+            NumberAnimation { target: root; property: "heroSwapAlpha";  to: 0.0;                   duration: Dat.Motion.ms(90); easing.type: Easing.InCubic }
+            NumberAnimation { target: root; property: "heroGlintAlpha"; to: 0.34;                  duration: Dat.Motion.ms(90); easing.type: Easing.InCubic }
+        }
+        ScriptAction {
+            script: {
+                root.displayedKotoneTab = root.pendingKotoneTab;
+                root.heroSwapX = -root.heroSwapDir * 62;
+                root.shadowSwapX = -root.heroSwapDir * 98;
+            }
+        }
+        ParallelAnimation {
+            NumberAnimation { target: root; property: "heroSwapX";      to: 0.0; duration: Dat.Motion.ms(215); easing.type: Easing.OutQuint }
+            NumberAnimation { target: root; property: "shadowSwapX";    to: 0.0; duration: Dat.Motion.ms(240); easing.type: Easing.OutQuint }
+            NumberAnimation { target: root; property: "heroSwapAlpha";  to: 1.0; duration: Dat.Motion.ms(185); easing.type: Easing.OutCubic }
+            NumberAnimation { target: root; property: "heroGlintAlpha"; to: 0.0; duration: Dat.Motion.ms(215); easing.type: Easing.OutQuad }
+        }
+    }
 
     // 4-Tab Curated S.E.E.S. Eye-Shard Lineups (all 9 party members spotlighted across Q/E!)
     // IDs: 0002=Yukari, 0003=Junpei, 0004=Akihiko, 0005=Mitsuru, 0006=Fuuka, 0007=Aigis, 0008=Ken, 0009=Koromaru, 0010=Shinjiro
@@ -86,8 +118,12 @@ Item {
     }
 
     function triggerTabFlip(tabIdx, dir) {
-        var lineup = lineupForTab(tabIdx);
+        var idx = Math.max(0, Math.min(tabLineups.length - 1, tabIdx));
+        var lineup = tabLineups[idx];
         var d = (dir >= 0) ? 1 : -1;
+        pendingKotoneTab = idx;
+        heroSwapDir = d;
+        heroSwapSeq.restart();
         for (var i = 0; i < floatingShardsRepeater.count; i++) {
             var item = floatingShardsRepeater.itemAt(i);
             if (item) {
@@ -98,14 +134,22 @@ Item {
     }
 
     function snapTabLineup(tabIdx) {
-        var lineup = lineupForTab(tabIdx);
+        var idx = Math.max(0, Math.min(tabLineups.length - 1, tabIdx));
+        var lineup = tabLineups[idx];
+        heroSwapSeq.stop();
+        displayedKotoneTab = idx;
+        pendingKotoneTab = idx;
+        heroSwapX = 0.0;
+        shadowSwapX = 0.0;
+        heroSwapAlpha = 1.0;
+        heroGlintAlpha = 0.0;
         for (var i = 0; i < floatingShardsRepeater.count; i++) {
             var item = floatingShardsRepeater.itemAt(i);
             if (item) item.snapImmediate(lineup[i]);
         }
     }
 
-    // Zero-hitch VRAM preload of all 9 tiny S.E.E.S. eye glass PNGs (< 1.2 MB total!)
+    // Zero-hitch VRAM preload of all 9 S.E.E.S. eye glass PNGs + all 4 Kotone hero portraits & shadows!
     Item {
         visible: false
         Repeater {
@@ -116,6 +160,29 @@ Item {
                 source: AssetsBaseUrl + "search/party_shards/glass_" + modelData + ".png"
                 sourceSize.width: 280; sourceSize.height: 140
                 cache: true
+            }
+        }
+        Repeater {
+            model: [0, 1, 2, 3]
+            delegate: Item {
+                id: preHero
+                required property int modelData
+                Image {
+                    width: 1; height: 1
+                    source: AssetsBaseUrl + (root.isMakoto
+                        ? ("search/makoto_shards/shard_" + preHero.modelData + ".png")
+                        : ("search/kotone_shards/kotone_" + preHero.modelData + ".png"))
+                    sourceSize.width: 960; sourceSize.height: 960
+                    cache: true
+                }
+                Image {
+                    width: 1; height: 1
+                    source: AssetsBaseUrl + (root.isMakoto
+                        ? ("search/makoto_shards/shard_" + preHero.modelData + "_shadow.png")
+                        : ("search/kotone_shards/kotone_" + preHero.modelData + "_shadow.png"))
+                    sourceSize.width: 960; sourceSize.height: 960
+                    cache: true
+                }
             }
         }
     }
@@ -133,17 +200,21 @@ Item {
         property string pendingId: "0002"
         property var pts: [[0.0, 0.2], [0.8, 0.0], [1.0, 0.6], [0.5, 1.0], [0.1, 0.85]]
         property real baseRot: 0.0
-        property real driftAmpY: 9.0
-        property real driftAmpX: 4.5
-        property real swayAmpDeg: 2.6
+        property real driftAmpY: 15.0
+        property real driftAmpX: 7.5
+        property real swayAmpDeg: 4.6
+        property real yaw3DAmpDeg: 18.0
+        property real pitch3DAmpDeg: 13.0
         property real parallaxDepth: 14.0
-        property int floatDur: 5200
+        property int floatDur: 4200
         property int floatPhasePause: 0
 
-        // Pure GPU flip & float channels
+        // Pure GPU flip, 3D tilt & float channels
         property real idleY: 0.0
         property real idleX: 0.0
         property real idleRot: 0.0
+        property real idleYaw3D: 0.0
+        property real idlePitch3D: 0.0
         property real flipScaleX: 1.0
         property real flipShiftX: 0.0
         property real flipTilt: 0.0
@@ -175,6 +246,19 @@ Item {
                 xScale: shardRoot.flipScaleX
                 yScale: 1.0
             },
+            // True 3D Crystal Yaw (Y-axis) & Pitch (X-axis) so each glass shard turns in 3D space!
+            Rotation {
+                origin.x: shardRoot.width * 0.5
+                origin.y: shardRoot.height * 0.5
+                axis { x: 0; y: 1; z: 0 }
+                angle: shardRoot.idleYaw3D + root.parX * 8.0
+            },
+            Rotation {
+                origin.x: shardRoot.width * 0.5
+                origin.y: shardRoot.height * 0.5
+                axis { x: 1; y: 0; z: 0 }
+                angle: shardRoot.idlePitch3D - root.parY * 6.0
+            },
             Rotation {
                 origin.x: shardRoot.width * 0.5
                 origin.y: shardRoot.height * 0.5
@@ -186,28 +270,44 @@ Item {
             }
         ]
 
-        // Weightless staggered idle drift (paused automatically when Search is closed)
+        // Weightless staggered idle drift & organic 3D crystal tumble (paused automatically when Search is closed)
         SequentialAnimation on idleY {
             running: root.active && root.visible
             loops: Animation.Infinite
             PauseAnimation { duration: shardRoot.floatPhasePause }
             NumberAnimation { to: -shardRoot.driftAmpY; duration: shardRoot.floatDur; easing.type: Easing.InOutSine }
-            NumberAnimation { to: shardRoot.driftAmpY * 0.7; duration: shardRoot.floatDur; easing.type: Easing.InOutSine }
+            NumberAnimation { to: shardRoot.driftAmpY * 0.8; duration: shardRoot.floatDur; easing.type: Easing.InOutSine }
         }
 
         SequentialAnimation on idleX {
             running: root.active && root.visible
             loops: Animation.Infinite
             PauseAnimation { duration: Math.round(shardRoot.floatPhasePause * 0.6) }
-            NumberAnimation { to: shardRoot.driftAmpX; duration: Math.round(shardRoot.floatDur * 1.18); easing.type: Easing.InOutSine }
-            NumberAnimation { to: -shardRoot.driftAmpX; duration: Math.round(shardRoot.floatDur * 1.18); easing.type: Easing.InOutSine }
+            NumberAnimation { to: shardRoot.driftAmpX; duration: Math.round(shardRoot.floatDur * 1.15); easing.type: Easing.InOutSine }
+            NumberAnimation { to: -shardRoot.driftAmpX; duration: Math.round(shardRoot.floatDur * 1.15); easing.type: Easing.InOutSine }
         }
 
         SequentialAnimation on idleRot {
             running: root.active && root.visible
             loops: Animation.Infinite
-            NumberAnimation { to: shardRoot.swayAmpDeg; duration: Math.round(shardRoot.floatDur * 1.25); easing.type: Easing.InOutSine }
-            NumberAnimation { to: -shardRoot.swayAmpDeg; duration: Math.round(shardRoot.floatDur * 1.25); easing.type: Easing.InOutSine }
+            NumberAnimation { to: shardRoot.swayAmpDeg; duration: Math.round(shardRoot.floatDur * 1.18); easing.type: Easing.InOutSine }
+            NumberAnimation { to: -shardRoot.swayAmpDeg; duration: Math.round(shardRoot.floatDur * 1.18); easing.type: Easing.InOutSine }
+        }
+
+        SequentialAnimation on idleYaw3D {
+            running: root.active && root.visible
+            loops: Animation.Infinite
+            PauseAnimation { duration: Math.round(shardRoot.floatPhasePause * 0.8) }
+            NumberAnimation { to: shardRoot.yaw3DAmpDeg; duration: Math.round(shardRoot.floatDur * 1.05); easing.type: Easing.InOutSine }
+            NumberAnimation { to: -shardRoot.yaw3DAmpDeg; duration: Math.round(shardRoot.floatDur * 1.05); easing.type: Easing.InOutSine }
+        }
+
+        SequentialAnimation on idlePitch3D {
+            running: root.active && root.visible
+            loops: Animation.Infinite
+            PauseAnimation { duration: Math.round(shardRoot.floatPhasePause * 0.4) }
+            NumberAnimation { to: shardRoot.pitch3DAmpDeg; duration: Math.round(shardRoot.floatDur * 1.32); easing.type: Easing.InOutSine }
+            NumberAnimation { to: -shardRoot.pitch3DAmpDeg; duration: Math.round(shardRoot.floatDur * 1.32); easing.type: Easing.InOutSine }
         }
 
         // 3-Beat 3D Edge-On Crystal Prism Flip (invisible swap at flipScaleX === 0!)
@@ -298,19 +398,19 @@ Item {
             }
 
             Rectangle {
-                x: -parent.width * 0.2
-                y: parent.height * 0.34
+                x: -parent.width * 0.2 + shardRoot.idleYaw3D * 1.4
+                y: parent.height * 0.34 + shardRoot.idlePitch3D * 0.7
                 width: parent.width * 1.5
                 height: Math.max(10, parent.height * 0.14)
                 rotation: -16
                 color: "#2CFFFFFF"
             }
 
-            // Bright specular flash as the glass shard catches light edge-on during flip!
+            // Bright specular flash as the glass shard catches light edge-on during flip (plus subtle 3D tilt sheen!)
             Rectangle {
                 anchors.fill: parent
                 color: "#FFFFFF"
-                opacity: shardRoot.glintAlpha
+                opacity: Math.min(0.72, shardRoot.glintAlpha + Math.abs(shardRoot.idleYaw3D) * 0.0045)
             }
         }
 
@@ -468,28 +568,31 @@ Item {
             }
         }
 
-        // 1C. SAME-SIZE KOTONE PINK SILHOUETTE SHADOW (gradual drift + deeper mouse parallax, clipped inside glass!)
+        // 1C. SAME-SIZE PROTAGONIST / S.E.E.S. DUOTONE SHADOW (1:1 aligned per tab, trailing directional swap + parallax!)
         Image {
             anchors.right: parent.right
-            anchors.rightMargin: 72
+            anchors.rightMargin: -124
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: -48
-            height: root.shadowCanvasH
-            width: root.shadowCanvasH
-            source: AssetsBaseUrl + "search/kotone_shard_shadow.png"
-            sourceSize.width: 512
-            sourceSize.height: 512
+            anchors.bottomMargin: -38
+            height: root.portraitCanvasH
+            width: root.portraitCanvasH
+            source: AssetsBaseUrl + (root.isMakoto
+                ? ("search/makoto_shards/shard_" + root.displayedKotoneTab + "_shadow.png")
+                : ("search/kotone_shards/kotone_" + root.displayedKotoneTab + "_shadow.png"))
+            sourceSize.width: 960
+            sourceSize.height: 960
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
-            opacity: 0.84
+            cache: true
+            opacity: 0.84 * root.heroSwapAlpha
             transform: Translate {
-                x: root.shadowDriftX + root.parX * 11.0
+                x: root.shadowDriftX + root.shadowSwapX + root.parX * 11.0
                 y: root.heroDriftY * 1.25 + root.parY * 7.0
             }
         }
 
-        // 1D. CLEAN WINKING KOTONE PORTRAIT (gradual drift + subtle mouse parallax, framed tightly INSIDE glass!)
+        // 1D. CLEAN HERO PORTRAIT (Kotone: Esa/Shiosakana/Blackwing/Ely | Makoto: Makoto/Yukari/Aigis/Mitsuru on Q/E!)
         Image {
             anchors.right: parent.right
             anchors.rightMargin: -212
@@ -497,16 +600,27 @@ Item {
             anchors.bottomMargin: -34
             height: root.portraitCanvasH
             width: root.portraitCanvasH
-            source: AssetsBaseUrl + "search/kotone_shard_portrait.png"
+            source: AssetsBaseUrl + (root.isMakoto
+                ? ("search/makoto_shards/shard_" + root.displayedKotoneTab + ".png")
+                : ("search/kotone_shards/kotone_" + root.displayedKotoneTab + ".png"))
             sourceSize.width: 960
             sourceSize.height: 960
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
+            cache: true
+            opacity: root.heroSwapAlpha
             transform: Translate {
-                x: root.parX * 6.0
+                x: root.heroSwapX + root.parX * 6.0
                 y: root.heroDriftY + root.parY * 4.0
             }
+        }
+
+        // 1E. Subtle specular crystal glint across the main glass shard during Q/E swap
+        Rectangle {
+            anchors.fill: parent
+            color: "#FFFFFF"
+            opacity: root.heroGlintAlpha
         }
     }
 
@@ -608,40 +722,40 @@ Item {
             id: floatingShardsRepeater
             // Ordered left -> right so Q/E cascade sweeps continuously across the panel!
             model: [
-                // 0: Lower-Left Sharp Sliver (+50% gradual drift + staggered parallax depth)
+                // 0: Lower-Left Sharp Sliver (+60% autonomous 3D float & crystal yaw/pitch!)
                 {
                     px: 0.03, py: 0.65, w: 126, h: 120, rot: -12,
-                    ampY: 10.0, ampX: 4.0, sway: 2.9, dur: 5000, phase: 220, depth: 12.0,
+                    ampY: 16.0, ampX: 6.8, sway: 4.8, yaw3d: 20.0, pitch3d: 14.0, dur: 4000, phase: 180, depth: 12.0,
                     pts: [[0.06, 0.44], [0.96, 0.02], [0.74, 0.56], [0.36, 0.98], [0.02, 0.64]]
                 },
                 // 1: Mid-Left Steep Wedge
                 {
                     px: 0.04, py: 0.44, w: 136, h: 134, rot: -16,
-                    ampY: 11.5, ampX: 4.8, sway: 2.7, dur: 5600, phase: 600, depth: 16.0,
+                    ampY: 18.5, ampX: 8.0, sway: 4.5, yaw3d: 18.0, pitch3d: 13.0, dur: 4500, phase: 480, depth: 16.0,
                     pts: [[0.14, 0.14], [0.84, 0.02], [0.98, 0.36], [0.22, 0.98], [0.02, 0.62]]
                 },
                 // 2: Upper-Left Slanted Blade
                 {
                     px: 0.08, py: 0.27, w: 204, h: 86, rot: -9,
-                    ampY: 8.5, ampX: 5.5, sway: 2.3, dur: 4700, phase: 0, depth: 11.0,
+                    ampY: 14.0, ampX: 9.0, sway: 3.9, yaw3d: 16.0, pitch3d: 12.0, dur: 3800, phase: 0, depth: 11.0,
                     pts: [[0.02, 0.52], [0.86, 0.04], [0.99, 0.72], [0.46, 0.96], [0.05, 0.88]]
                 },
                 // 3: Top-Mid Faceted Kite/Triangle
                 {
                     px: 0.38, py: 0.17, w: 174, h: 118, rot: 11,
-                    ampY: 12.5, ampX: 4.0, sway: 3.2, dur: 6100, phase: 420, depth: 18.0,
+                    ampY: 20.0, ampX: 6.5, sway: 5.4, yaw3d: 22.0, pitch3d: 15.0, dur: 4800, phase: 340, depth: 18.0,
                     pts: [[0.04, 0.18], [0.58, 0.02], [0.98, 0.32], [0.54, 0.98], [0.18, 0.52]]
                 },
                 // 4: Top-Right Large Cut-Glass Trapezoid
                 {
                     px: 0.65, py: 0.15, w: 214, h: 142, rot: -6,
-                    ampY: 10.0, ampX: 5.5, sway: 2.4, dur: 5400, phase: 880, depth: 14.0,
+                    ampY: 16.0, ampX: 9.0, sway: 4.1, yaw3d: 17.0, pitch3d: 11.5, dur: 4300, phase: 720, depth: 14.0,
                     pts: [[0.16, 0.12], [0.96, 0.02], [0.90, 0.88], [0.04, 0.96], [0.08, 0.42]]
                 },
                 // 5: Right-Edge Angled Chip
                 {
                     px: 0.81, py: 0.31, w: 138, h: 92, rot: 8,
-                    ampY: 8.0, ampX: 3.2, sway: 2.8, dur: 4900, phase: 310, depth: 10.0,
+                    ampY: 13.0, ampX: 5.5, sway: 4.7, yaw3d: 21.0, pitch3d: 14.5, dur: 3900, phase: 260, depth: 10.0,
                     pts: [[0.04, 0.14], [0.96, 0.04], [0.99, 0.86], [0.36, 0.98], [0.10, 0.66]]
                 }
             ]
@@ -658,6 +772,8 @@ Item {
                 driftAmpY: modelData.ampY
                 driftAmpX: modelData.ampX
                 swayAmpDeg: modelData.sway
+                yaw3DAmpDeg: modelData.yaw3d
+                pitch3DAmpDeg: modelData.pitch3d
                 parallaxDepth: modelData.depth
                 floatDur: modelData.dur
                 floatPhasePause: modelData.phase

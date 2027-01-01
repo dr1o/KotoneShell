@@ -25,7 +25,7 @@ Window {
         (Shell.dialogueHubOpen && Shell.dialogueSubMode === "" && !Shell.calendarOpen && !Shell.monthlyCalendarOpen)
         || Shell.clockPeekOpen
 
-    readonly property color diamondPink: "#FF7EB0"
+    readonly property color diamondPink: Dat.Colors.darkHour ? "#1DB978" : (Dat.Colors.makoto ? "#38A8FF" : "#FF7EB0")
     readonly property color hpTrackBlue: "#0F56A8"
     readonly property color hpCyan: "#3BF4FF"
     readonly property color spTrackGold: "#7C5F10"
@@ -195,7 +195,8 @@ Window {
                             anchors.fill: parent
                             source: {
                                 if (card.modelData.avatar === "kotone") {
-                                    return Qt.resolvedUrl("../../assets/party_hud/" + (card.isLow ? "kotone_low.png" : "kotone_normal.png"));
+                                    var prefix = Dat.Colors.makoto ? "makoto_" : "kotone_";
+                                    return Qt.resolvedUrl("../../assets/party_hud/" + prefix + (card.isLow ? "low.png" : "normal.png"));
                                 }
                                 if (card.modelData.avatar === "fuuka") {
                                     return Qt.resolvedUrl("../../assets/party_hud/fuuka_normal.png");

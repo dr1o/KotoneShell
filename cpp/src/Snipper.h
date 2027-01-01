@@ -36,6 +36,8 @@ public:
     Q_INVOKABLE void captureScreen();
     Q_INVOKABLE void commitRegion(int x, int y, int w, int h);
     Q_INVOKABLE void commitFullScreen();
+    Q_INVOKABLE QString captureRegionBase64(int x, int y, int w, int h);
+    Q_INVOKABLE QString captureFullScreenBase64();
     Q_INVOKABLE void releaseBuffer();
 
 signals:
@@ -44,6 +46,7 @@ signals:
 
 private:
     void finalizeImage(const QImage &cropped);
+    QString encodeBase64Png(const QImage &src) const;
 
     SnipImageProvider *m_provider = nullptr;
     int m_seq = 0;

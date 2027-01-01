@@ -48,6 +48,10 @@ ShellSettings SettingsStore::load() {
         return s;
     }
     const QJsonObject o = doc.object();
+    const QString protag = o.value(QStringLiteral("protagonist")).toString().trimmed().toLower();
+    if (protag == QLatin1String("kotone") || protag == QLatin1String("makoto")) {
+        s.protagonist = protag;
+    }
     const QString mode = o.value(QStringLiteral("themeMode")).toString().trimmed().toLower();
     if (mode == QLatin1String("schedule") || mode == QLatin1String("pink") || mode == QLatin1String("darkhour")) {
         s.themeMode = mode;
@@ -70,6 +74,17 @@ ShellSettings SettingsStore::load() {
     if (o.value(QStringLiteral("autoHzOnBattery")).isBool()) s.autoHzOnBattery = o.value(QStringLiteral("autoHzOnBattery")).toBool();
     if (o.value(QStringLiteral("fuukaCallouts")).isBool()) s.fuukaCallouts = o.value(QStringLiteral("fuukaCallouts")).toBool();
 
+    const QString vibe = o.value(QStringLiteral("fuukaVibe")).toString().trimmed().toLower();
+    if (vibe == QLatin1String("navigator") || vibe == QLatin1String("rank10")) {
+        s.fuukaVibe = vibe;
+    }
+    if (o.value(QStringLiteral("fuukaCustomPrompt")).isString()) {
+        s.fuukaCustomPrompt = o.value(QStringLiteral("fuukaCustomPrompt")).toString();
+    }
+    if (o.value(QStringLiteral("fuukaVoiceEnabled")).isBool()) {
+        s.fuukaVoiceEnabled = o.value(QStringLiteral("fuukaVoiceEnabled")).toBool();
+    }
+
     const QJsonObject hk = o.value(QStringLiteral("hotkeys")).toObject();
     for (auto it = s.hotkeys.begin(); it != s.hotkeys.end(); ++it) {
         const QString val = hk.value(it.key()).toString().trimmed();
@@ -82,6 +97,7 @@ ShellSettings SettingsStore::load() {
 
 void SettingsStore::save(const ShellSettings &s) {
     QJsonObject o;
+    o.insert(QStringLiteral("protagonist"), (s.protagonist == QLatin1String("makoto")) ? QStringLiteral("makoto") : QStringLiteral("kotone"));
     o.insert(QStringLiteral("themeMode"), s.themeMode);
     o.insert(QStringLiteral("darkHourStart"), (s.darkHourStart % 24 + 24) % 24);
     o.insert(QStringLiteral("darkHourEnd"), (s.darkHourEnd % 24 + 24) % 24);
@@ -92,6 +108,9 @@ void SettingsStore::save(const ShellSettings &s) {
     o.insert(QStringLiteral("hideTaskbar"), s.hideTaskbar);
     o.insert(QStringLiteral("autoHzOnBattery"), s.autoHzOnBattery);
     o.insert(QStringLiteral("fuukaCallouts"), s.fuukaCallouts);
+    o.insert(QStringLiteral("fuukaVibe"), (s.fuukaVibe == QLatin1String("rank10")) ? QStringLiteral("rank10") : QStringLiteral("navigator"));
+    o.insert(QStringLiteral("fuukaCustomPrompt"), s.fuukaCustomPrompt);
+    o.insert(QStringLiteral("fuukaVoiceEnabled"), s.fuukaVoiceEnabled);
 
     QJsonObject hk;
     for (auto it = s.hotkeys.constBegin(); it != s.hotkeys.constEnd(); ++it) {

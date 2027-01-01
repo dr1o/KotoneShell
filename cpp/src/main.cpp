@@ -4,6 +4,7 @@
 #include "BatteryParty.h"
 #include "CalendarNotes.h"
 #include "ClipboardVault.h"
+#include "FuukaBrain.h"
 #include "GlobalHotkeys.h"
 #include "HardwareControl.h"
 #include "MediaPlayer.h"
@@ -142,6 +143,7 @@ int main(int argc, char *argv[]) {
     NetworkBackend networkBackend;
     NotificationsBackend notificationsBackend;
     SnipBackend snipBackend(snipProvider);
+    FuukaBrain fuukaBrain;
     ClipboardVaultBackend clipboardVault(clipProvider);
     TaskManagerBackend taskManager;
     SfxManager sfxManager(controller.sfxEnabled());
@@ -154,6 +156,8 @@ int main(int argc, char *argv[]) {
 
     controller.setFullscreenGuard([&hardwareControl]() { return hardwareControl.isFullscreenGameActive(); });
     winEvents.setFullscreenGuard([&hardwareControl]() { return hardwareControl.isFullscreenGameActive(); });
+    fuukaBrain.setFullscreenGuard([&hardwareControl]() { return hardwareControl.isFullscreenGameActive(); });
+    fuukaBrain.setSfxManager(&sfxManager);
 
     QObject::connect(&winEvents, &WindowEventWatcher::windowMinimized, &activeWindows, &ActiveWindowsBackend::triggerMinimizeWipe);
     QObject::connect(&winEvents, &WindowEventWatcher::windowMaximized, &activeWindows, &ActiveWindowsBackend::triggerMaximizeWipe);
@@ -172,13 +176,24 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&controller, &ShellController::osdPreviewRequested, &osdMonitor, &OsdMonitor::triggerPreview);
     QObject::connect(&winKeyHook, &SoloWinKeyHook::soloWinPressed, &controller, &ShellController::toggleDialogueHub);
+    QObject::connect(&winKeyHook, &SoloWinKeyHook::winTabPressed, &controller, [&]() {
+        if (controller.altTabOpen()) {
+            controller.closeAltTab();
+            return;
+        }
+        activeWindows.refresh();
+        const int cnt = activeWindows.windows().size();
+        if (cnt > 0) controller.toggleAltTabOverview(cnt);
+    });
     QObject::connect(&winKeyHook, &SoloWinKeyHook::altTabStep, &controller, [&](int delta) {
         if (!controller.altTabOpen()) activeWindows.refresh();
         const int cnt = activeWindows.windows().size();
         if (cnt > 0) controller.stepAltTab(delta, cnt);
     });
+    QObject::connect(&winKeyHook, &SoloWinKeyHook::altTabCommit, &controller, &ShellController::requestAltTabCommit);
     QObject::connect(&winKeyHook, &SoloWinKeyHook::altTabCancel, &controller, &ShellController::closeAltTab);
     QObject::connect(&winKeyHook, &SoloWinKeyHook::snipRequested, &controller, triggerSnip);
+    QObject::connect(&winKeyHook, &SoloWinKeyHook::volumeKeyPressed, &osdMonitor, &OsdMonitor::adjustVolume);
 
     QQmlApplicationEngine engine;
     engine.addImportPath(QDir(root).filePath(QStringLiteral("qml")));
@@ -202,6 +217,7 @@ int main(int argc, char *argv[]) {
     ctx->setContextProperty(QStringLiteral("NetworkBackend"), &networkBackend);
     ctx->setContextProperty(QStringLiteral("Notifications"), &notificationsBackend);
     ctx->setContextProperty(QStringLiteral("SnipBackend"), &snipBackend);
+    ctx->setContextProperty(QStringLiteral("FuukaBrain"), &fuukaBrain);
     ctx->setContextProperty(QStringLiteral("ClipboardVaultBackend"), &clipboardVault);
     ctx->setContextProperty(QStringLiteral("TaskManagerBackend"), &taskManager);
     ctx->setContextProperty(QStringLiteral("HardwareControl"), &hardwareControl);
@@ -231,6 +247,17 @@ int main(int argc, char *argv[]) {
 
     osdMonitor.start();
     winEvents.start();
+    memHelper.trimBackgroundBloat(true);
+
+    // Gentle 60s background debloat: keeps Win11 from quietly respawning SearchHost/StartMenu/Widgets/Copilot
+    // while NEVER touching PowerToys if you manually launch it mid-session!
+    QTimer bloatGuardTimer;
+    bloatGuardTimer.setInterval(60000);
+    bloatGuardTimer.setTimerType(Qt::CoarseTimer);
+    QObject::connect(&bloatGuardTimer, &QTimer::timeout, &memHelper, [&memHelper]() {
+        memHelper.trimBackgroundBloat(false);
+    });
+    bloatGuardTimer.start();
 
     GlobalHotkeyManager hotkeys(&app);
     auto applyHotkeys = [&]() {
@@ -327,6 +354,7 @@ int main(int argc, char *argv[]) {
         qInfo() << "Shutting down KotoneShell v2 (C++20)";
         sfxManager.play(QStringLiteral("hub_close"));
         taskbarMgr.restore();
+        fuukaBrain.stopServer();
         hardwareControl.stop();
         winKeyHook.stop();
         winEvents.stop();

@@ -4,6 +4,7 @@
 #include <QString>
 
 struct ShellSettings {
+    QString protagonist = QStringLiteral("kotone");
     QString themeMode = QStringLiteral("schedule");
     int darkHourStart = 21;
     int darkHourEnd = 5;
@@ -14,6 +15,9 @@ struct ShellSettings {
     bool hideTaskbar = true;
     bool autoHzOnBattery = true;
     bool fuukaCallouts = true;
+    QString fuukaVibe = QStringLiteral("navigator");
+    QString fuukaCustomPrompt;
+    bool fuukaVoiceEnabled = true;
     QMap<QString, QString> hotkeys;
 };
 

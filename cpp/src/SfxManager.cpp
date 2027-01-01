@@ -4,6 +4,10 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRandomGenerator>
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -14,6 +18,7 @@ SfxManager::SfxManager(bool enabled, QObject *parent)
     : QObject(parent), m_enabled(enabled) {
     m_clock.start();
     loadAll();
+    reloadVoiceClips();
 }
 
 SfxManager::~SfxManager() {
@@ -118,4 +123,134 @@ void SfxManager::play(const QString &key) {
 
     PlaySoundW(reinterpret_cast<LPCWSTR>(it->constData()), nullptr,
                SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
+
+void SfxManager::reloadVoiceClips() {
+    PlaySoundW(nullptr, nullptr, 0);
+    m_voicePaths.clear();
+    m_voiceIdPaths.clear();
+    m_voiceManifestPrompt.clear();
+    m_voiceCache.clear();
+    m_lastVoiceIndex.clear();
+    m_activeVoiceBuf.clear();
+
+    const QDir voiceRoot(QDir(SettingsStore::rootDir()).filePath(QStringLiteral("assets/sfx/fuuka_voice")));
+    if (!voiceRoot.exists()) return;
+
+    static const QStringList kBuckets = {
+        QStringLiteral("greeting"),
+        QStringLiteral("urgent_alert"),
+        QStringLiteral("overheat_danger"),
+        QStringLiteral("battery_low"),
+        QStringLiteral("mail_arrived"),
+        QStringLiteral("schedule_reminder"),
+        QStringLiteral("happy_done"),
+        QStringLiteral("flustered"),
+        QStringLiteral("late_night"),
+        QStringLiteral("oracle_scan"),
+    };
+
+    int totalFiles = 0;
+    for (const QString &bucket : kBuckets) {
+        const QDir bDir(voiceRoot.filePath(bucket));
+        if (!bDir.exists()) continue;
+        const QStringList files = bDir.entryList({QStringLiteral("*.wav")}, QDir::Files | QDir::Readable, QDir::Name);
+        if (files.isEmpty()) continue;
+
+        QStringList fullPaths;
+        fullPaths.reserve(files.size());
+        for (const QString &fname : files) {
+            fullPaths.append(bDir.filePath(fname));
+        }
+        totalFiles += fullPaths.size();
+        m_voicePaths.insert(bucket, std::move(fullPaths));
+    }
+
+    QFile mf(voiceRoot.filePath(QStringLiteral("voice_manifest.json")));
+    if (mf.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(mf.readAll());
+        if (doc.isArray()) {
+            QStringList promptLines;
+            for (const QJsonValue &v : doc.array()) {
+                if (!v.isObject()) continue;
+                const QJsonObject o = v.toObject();
+                const QString id = o.value(QStringLiteral("id")).toString().trimmed();
+                const QString rel = o.value(QStringLiteral("file")).toString().trimmed();
+                const QString line = o.value(QStringLiteral("line")).toString().trimmed();
+                if (id.isEmpty() || rel.isEmpty()) continue;
+                const QString fullPath = voiceRoot.filePath(rel);
+                if (!QFile::exists(fullPath)) continue;
+                m_voiceIdPaths.insert(id, fullPath);
+                promptLines.append(QStringLiteral("- %1: \"%2\"").arg(id, line));
+            }
+            m_voiceManifestPrompt = promptLines.join(QLatin1Char('\n'));
+        }
+    }
+
+    if (totalFiles > 0 || !m_voiceIdPaths.isEmpty()) {
+        qInfo() << "SfxManager indexed" << totalFiles << "bucket clips +"
+                << m_voiceIdPaths.size() << "manifest voice IDs (lazy-loaded on play)";
+    }
+}
+
+QString SfxManager::voiceManifestPrompt() const {
+    return m_voiceManifestPrompt;
+}
+
+bool SfxManager::hasVoiceClips(const QString &bucket) const {
+    return !m_voicePaths.value(bucket).isEmpty();
+}
+
+void SfxManager::playVoicePath(const QString &path) {
+    if (!m_enabled || path.isEmpty()) return;
+
+    const qint64 now = m_clock.elapsed();
+    if (now - m_lastVoicePlayMs < 900) return;
+
+    auto it = m_voiceCache.constFind(path);
+    QByteArray wav;
+    if (it != m_voiceCache.constEnd()) {
+        wav = it.value();
+    } else {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return;
+        wav = scaleWavVolume(f.readAll(), 0.85f);
+        if (wav.isEmpty()) return;
+        m_voiceCache.insert(path, wav);
+    }
+
+    m_lastVoicePlayMs = now;
+    m_activeVoiceBuf = wav;
+
+    PlaySoundW(reinterpret_cast<LPCWSTR>(m_activeVoiceBuf.constData()), nullptr,
+               SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
+
+void SfxManager::playVoiceId(const QString &id) {
+    const QString key = id.trimmed();
+    if (key.isEmpty() || key == QLatin1String("none")) return;
+    const QString path = m_voiceIdPaths.value(key);
+    if (!path.isEmpty()) {
+        playVoicePath(path);
+    }
+}
+
+void SfxManager::playVoiceBucket(const QString &bucket) {
+    if (!m_enabled) return;
+
+    const QStringList paths = m_voicePaths.value(bucket);
+    if (paths.isEmpty()) return;
+
+    int idx = 0;
+    const int n = paths.size();
+    if (n >= 2) {
+        const int lastIdx = m_lastVoiceIndex.value(bucket, -1);
+        idx = QRandomGenerator::global()->bounded(n);
+        if (idx == lastIdx) {
+            idx = (lastIdx + 1 + QRandomGenerator::global()->bounded(n - 1)) % n;
+        }
+    }
+
+    m_lastVoiceIndex.insert(bucket, idx);
+    playVoicePath(paths.at(idx));
 }

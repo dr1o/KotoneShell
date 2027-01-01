@@ -1,5 +1,7 @@
 #include "Snipper.h"
 
+#include <QBuffer>
+#include <QByteArray>
 #include <QClipboard>
 #include <QCursor>
 #include <QDateTime>
@@ -67,6 +69,38 @@ void SnipBackend::commitFullScreen() {
         return;
     }
     finalizeImage(m_provider->image().copy());
+}
+
+QString SnipBackend::captureRegionBase64(int x, int y, int w, int h) {
+    if (!m_provider || m_provider->image().isNull() || w < 4 || h < 4) {
+        return QString();
+    }
+    const QImage &img = m_provider->image();
+    const int px = qMax(0, static_cast<int>(std::lround(x * m_dpr)));
+    const int py = qMax(0, static_cast<int>(std::lround(y * m_dpr)));
+    const int pw = qBound(1, static_cast<int>(std::lround(w * m_dpr)), img.width() - px);
+    const int ph = qBound(1, static_cast<int>(std::lround(h * m_dpr)), img.height() - py);
+    return encodeBase64Png(img.copy(px, py, pw, ph));
+}
+
+QString SnipBackend::captureFullScreenBase64() {
+    if (!m_provider || m_provider->image().isNull()) {
+        return QString();
+    }
+    return encodeBase64Png(m_provider->image());
+}
+
+QString SnipBackend::encodeBase64Png(const QImage &src) const {
+    if (src.isNull()) return QString();
+    QImage out = src;
+    if (out.width() > 1600 || out.height() > 1600) {
+        out = out.scaled(1600, 1600, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    QByteArray bytes;
+    QBuffer buf(&bytes);
+    if (!buf.open(QIODevice::WriteOnly)) return QString();
+    out.save(&buf, "PNG");
+    return QString::fromLatin1(bytes.toBase64());
 }
 
 void SnipBackend::finalizeImage(const QImage &cropped) {

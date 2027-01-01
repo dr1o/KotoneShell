@@ -88,8 +88,9 @@ Item {
 
     // 2-Color Hub Ramp + 4-Tab TUTORIAL-Style Gradual Gradation Palettes (smoothly interpolated!)
     readonly property bool isDh: Dat.Colors.darkHour
-    readonly property color hubFaceCol: Dat.Colors.brightPink            // #FF5D9E / #10B981
-    readonly property color hubSlabCol: isDh ? "#066E4B" : "#C42466"
+    readonly property bool isMakoto: Dat.Colors.makoto
+    readonly property color hubFaceCol: Dat.Colors.brightPink            // #FF5D9E / #1488FF / #10B981
+    readonly property color hubSlabCol: isDh ? "#066E4B" : (isMakoto ? "#083A9E" : "#C42466")
 
     function mixCol(a, b, t) {
         var k = Math.max(0.0, Math.min(1.0, t));
@@ -101,37 +102,37 @@ Item {
         );
     }
 
-    // Tab 0: APPS (Kotone Bright Pink) | Tab 1: FREQUENT (Daily Life Sunset Coral-Amber)
-    // Tab 2: FILES (Tartarus Emerald)  | Tab 3: SETTINGS (Velvet Room Violet)
+    // Tab 0: APPS (Kotone Pink / Makoto Electric Blue) | Tab 1: FREQUENT (Sunset Coral-Amber)
+    // Tab 2: FILES (Tartarus Emerald)                  | Tab 3: SETTINGS (Velvet Room Violet)
     readonly property color targetTabTop: {
         if (searchTabIndex === 1) return "#FF8644";
-        if (searchTabIndex === 2) return isDh ? "#FF74AE" : "#1CD494";
+        if (searchTabIndex === 2) return isDh ? (isMakoto ? "#38A8FF" : "#FF74AE") : "#1CD494";
         if (searchTabIndex === 3) return "#9564FF";
-        return isDh ? "#2CE0A4" : "#FF74AE";
+        return isDh ? "#2CE0A4" : (isMakoto ? "#38A8FF" : "#FF74AE");
     }
     readonly property color targetTabMid: {
         if (searchTabIndex === 1) return isDh ? "#E84B5F" : "#F7536A";
-        if (searchTabIndex === 2) return isDh ? "#FF5D9E" : "#0FA87C";
+        if (searchTabIndex === 2) return isDh ? (isMakoto ? "#1488FF" : "#FF5D9E") : "#0FA87C";
         if (searchTabIndex === 3) return "#6E3EEB";
-        return isDh ? "#10B981" : "#FF5D9E";
+        return isDh ? "#10B981" : (isMakoto ? "#1488FF" : "#FF5D9E");
     }
     readonly property color targetTabBot: {
         if (searchTabIndex === 1) return isDh ? "#B82658" : "#D42D6B";
-        if (searchTabIndex === 2) return isDh ? "#DE2E78" : "#0B6E75";
+        if (searchTabIndex === 2) return isDh ? (isMakoto ? "#0A56D6" : "#DE2E78") : "#0B6E75";
         if (searchTabIndex === 3) return "#4622B0";
-        return isDh ? "#087E57" : "#DE2E78";
+        return isDh ? "#087E57" : (isMakoto ? "#0A56D6" : "#DE2E78");
     }
     readonly property color targetTabSlab: {
         if (searchTabIndex === 1) return isDh ? "#8C1C34" : "#B02538";
-        if (searchTabIndex === 2) return isDh ? "#C42466" : "#065C47";
+        if (searchTabIndex === 2) return isDh ? (isMakoto ? "#083A9E" : "#C42466") : "#065C47";
         if (searchTabIndex === 3) return "#351782";
-        return isDh ? "#066E4B" : "#C42466";
+        return isDh ? "#066E4B" : (isMakoto ? "#083A9E" : "#C42466");
     }
     readonly property color targetTabAccent: {
         if (searchTabIndex === 1) return isDh ? "#F0525E" : "#F24C62";
-        if (searchTabIndex === 2) return isDh ? "#FF5D9E" : "#10A87A";
+        if (searchTabIndex === 2) return isDh ? (isMakoto ? "#1488FF" : "#FF5D9E") : "#10A87A";
         if (searchTabIndex === 3) return "#7342ED";
-        return isDh ? "#10B981" : "#FF5D9E";
+        return isDh ? "#10B981" : (isMakoto ? "#1488FF" : "#FF5D9E");
     }
 
     property color animTabTop: targetTabTop

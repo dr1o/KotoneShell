@@ -121,15 +121,17 @@ Window {
 
     readonly property var tabTitles: ["APPS", "FREQUENT", "FILES", "SETTINGS"]
     readonly property bool isDh: Dat.Colors.darkHour
-    readonly property string themeSuffix: isDh ? "dh" : "pink"
+    readonly property bool isMakoto: Dat.Colors.makoto
+    readonly property string themeSuffix: Dat.Colors.themeSuffix
+    readonly property string heroName: isMakoto ? "Makoto" : "Kotone"
 
-    // Shared FeMC Hub Text Palette
-    readonly property color speakerInk: isDh ? "#A6D4C2" : "#D6BE9C"
-    readonly property color bodyInk: isDh ? "#B4CFC4" : "#C9B3BD"
-    readonly property color choiceInk: isDh ? "#F0FCF6" : "#FCF0F4"
-    readonly property color pillBg: isDh ? "#ECFDF5" : "#FFF1F8"
-    readonly property color pillTopStripe: isDh ? "#1DB978" : "#FA508B"
-    readonly property color pillTextSelected: isDh ? "#0E7A4E" : "#FF5895"
+    // Shared Hub Text Palette (Kotone Pink / Makoto Electric Blue / Dark Hour Emerald)
+    readonly property color speakerInk: isDh ? "#A6D4C2" : (isMakoto ? "#9CC8FF" : "#D6BE9C")
+    readonly property color bodyInk: isDh ? "#B4CFC4" : (isMakoto ? "#B8CBE0" : "#C9B3BD")
+    readonly property color choiceInk: isDh ? "#F0FCF6" : (isMakoto ? "#EEF6FF" : "#FCF0F4")
+    readonly property color pillBg: isDh ? "#ECFDF5" : (isMakoto ? "#EEF6FF" : "#FFF1F8")
+    readonly property color pillTopStripe: isDh ? "#1DB978" : (isMakoto ? "#1488FF" : "#FA508B")
+    readonly property color pillTextSelected: isDh ? "#0E7A4E" : (isMakoto ? "#0B66E0" : "#FF5895")
 
     // Dynamic Tab-Synced 2-Color Polarity (smoothly interpolates across Q/E tabs & morphs back to Pink on Esc!)
     readonly property color pinkFace: stageBackdrop.curAccentCol
@@ -202,6 +204,7 @@ Window {
     ]
 
     readonly property var scheduleChoices: [
+        { id: "ask_fuuka", label: "Ask Fuuka", prompt: "Want to chat, Kotone? I can check your status, run a scan, or just hang out!" },
         {
             id: "mail",
             label: Notifications.unreadCount > 0 ? ("Check Mail (" + Notifications.unreadCount + ")") : "Check Mail & Notifications",
@@ -220,7 +223,39 @@ Window {
         { id: "lock",       label: "Lock Screen",      prompt: "Locking the terminal down! Nobody's getting past me while you're away." }
     ]
 
+    readonly property bool socialLinkActive: Boolean(FuukaBrain.dialogueActive)
+
+    readonly property int fuukaExpressionFrame: {
+        if (!socialLinkActive) return win.eyeFrame;
+        var mood = (FuukaBrain.dialogueMood || "").toLowerCase();
+        if (mood === "happy" || mood === "flustered") return 1;
+        if (mood === "serious" || mood === "sleepy") return 2;
+        if (mood === "worried" || mood === "urgent") return 3;
+        return 1;
+    }
+
     readonly property var activeChoices: {
+        if (socialLinkActive) {
+            if (FuukaBrain.busy) {
+                return [{ id: "_sl_busy", label: "Fuuka is thinking...", slIndex: -1 }];
+            }
+            var raw = FuukaBrain.dialogueChoices;
+            if (raw && raw.length > 0) {
+                var mapped = [];
+                for (var i = 0; i < raw.length; i++) {
+                    var act = raw[i].action || "";
+                    mapped.push({
+                        id: "sl_choice_" + i,
+                        label: raw[i].text || ("Option " + (i + 1)),
+                        action: act,
+                        badge: win.fuukaActionBadge(act),
+                        slIndex: i
+                    });
+                }
+                return mapped;
+            }
+            return [{ id: "_sl_back", label: "Return to Menu", slIndex: -2 }];
+        }
         if (menuPage === "system") return systemChoices;
         if (menuPage === "schedule") return scheduleChoices;
         if (menuPage === "power") return powerChoices;
@@ -228,9 +263,63 @@ Window {
     }
 
     readonly property string activePrompt: {
+        if (socialLinkActive) {
+            if (FuukaBrain.busy) {
+                return FuukaBrain.statusText !== "" ? FuukaBrain.statusText : "Just a moment, Kotone — I'm scanning my notes...";
+            }
+            if (FuukaBrain.lastError !== "") {
+                return FuukaBrain.lastError;
+            }
+            if (FuukaBrain.dialogueLine !== "") {
+                return FuukaBrain.dialogueLine;
+            }
+            return "I'm listening, Kotone! What's on your mind?";
+        }
         var list = activeChoices;
         if (currentIndex >= 0 && currentIndex < list.length) return list[currentIndex].prompt;
         return Dat.Time.phaseName === "DARK HOUR" ? "The Dark Hour is here... What's our next move?" : "What should we do next?";
+    }
+
+    function startFuukaSocialLink() {
+        Sfx.play("confirm_2");
+        stageBackdrop.spinRight();
+        currentIndex = 0;
+        FuukaBrain.startSocialLink("");
+        choiceSwapAnim.restart();
+    }
+
+    function fuukaActionBadge(action) {
+        var act = (action || "").trim().toLowerCase();
+        if (act === "" || act === "reply_banter") return "";
+        if (act === "open_mail") return "→ MAIL";
+        if (act === "open_calendar") return "→ CALENDAR";
+        if (act === "open_configs") return "→ CONFIGS";
+        if (act === "open_network") return "→ NETWORK";
+        if (act === "open_analysis") return "→ ANALYSIS";
+        if (act === "open_clipboard") return "→ CLIPBOARD";
+        if (act === "open_search") return "→ SEARCH";
+        if (act === "oracle_scan") return "→ ORACLE";
+        if (act === "close") return "→ CLOSE";
+        return "→ " + act.toUpperCase();
+    }
+
+    function routeFuukaAction(action) {
+        var act = (action || "").trim();
+        if (act === "") return;
+        if (FuukaBrain.dialogueActive) FuukaBrain.resetDialogue();
+        if (act === "open_mail") Shell.openMailFromDialogue();
+        else if (act === "open_calendar") Shell.openCalendarFromDialogue();
+        else if (act === "open_configs") Shell.openAudioDisplayFromDialogue();
+        else if (act === "open_network") Shell.openNetworkFromDialogue();
+        else if (act === "open_analysis") Shell.openTaskManagerFromDialogue();
+        else if (act === "open_clipboard") Shell.openClipboardFromDialogue();
+        else if (act === "open_search") Shell.openSearchFromDialogue("");
+        else if (act === "oracle_scan") {
+            if (typeof Shell.toggleSnip === "function") Shell.toggleSnip();
+            else Shell.openSnip();
+        } else if (act === "close") {
+            Shell.closeDialogueHub();
+        }
     }
 
     // =========================================================================
@@ -399,6 +488,14 @@ Window {
     }
 
     function hubGoBack() {
+        if (win.socialLinkActive) {
+            Sfx.play("cancel");
+            stageBackdrop.spinLeft();
+            FuukaBrain.resetDialogue();
+            currentIndex = 0;
+            choiceSwapAnim.restart();
+            return;
+        }
         if (menuPage !== "root") {
             Sfx.play("cancel");
             stageBackdrop.spinLeft();
@@ -415,6 +512,18 @@ Window {
         var list = activeChoices;
         if (idx < 0 || idx >= list.length) return;
         var item = list[idx];
+
+        if (win.socialLinkActive) {
+            if (FuukaBrain.busy || item.id === "_sl_busy") return;
+            if (item.id === "_sl_back") {
+                hubGoBack();
+                return;
+            }
+            Sfx.play("confirm_1");
+            stageBackdrop.spinRight();
+            FuukaBrain.pickChoice(item.slIndex);
+            return;
+        }
 
         if (menuPage === "root") {
             savedRootIndex = idx;
@@ -439,6 +548,10 @@ Window {
             else if (item.id === "taskman") Shell.openTaskManagerFromDialogue();
             else if (item.id === "clipboard") Shell.openClipboardFromDialogue();
         } else if (menuPage === "schedule") {
+            if (item.id === "ask_fuuka") {
+                startFuukaSocialLink();
+                return;
+            }
             Sfx.play("confirm_2");
             stageBackdrop.spinRight();
             if (item.id === "mail") Shell.openMailFromDialogue();
@@ -480,6 +593,7 @@ Window {
     function openHubDirect() {
         syncGeometry();
         stopAllStageAnims();
+        if (FuukaBrain.dialogueActive) FuukaBrain.resetDialogue();
         allowAutoClose = false;
         menuPage = "root";
         currentIndex = 0;
@@ -579,6 +693,7 @@ Window {
             else if (morphT > 0.05) morphSearchBackToHub();
             else openHubDirect();
         } else if (!hubOpen && !searchOpen) {
+            if (FuukaBrain.dialogueActive) FuukaBrain.resetDialogue();
             allowAutoClose = false;
             blinkSchedule.stop();
             blinkSeq.stop();
@@ -649,6 +764,19 @@ Window {
             win.searchingFiles = false;
             win.fileItems = items || [];
             win.rebuildMainItems(true);
+        }
+    }
+
+    Connections {
+        target: FuukaBrain
+        function onDialogueActionRequested(action) {
+            win.routeFuukaAction(action);
+        }
+        function onDialogueUpdated() {
+            if (win.hubOpen && !win.searchOpen) {
+                win.currentIndex = 0;
+                choiceSwapAnim.restart();
+            }
         }
     }
 
@@ -915,7 +1043,7 @@ Window {
 
             Image {
                 anchors.fill: parent
-                source: AssetsBaseUrl + "dialogue/fuuka_e" + win.eyeFrame + "_" + win.themeSuffix + ".png"
+                source: AssetsBaseUrl + "dialogue/fuuka_e" + win.fuukaExpressionFrame + "_" + win.themeSuffix + ".png"
                 fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true; cache: true
                 layer.enabled: true
                 layer.effect: MultiEffect { brightness: -0.22; saturation: -0.18 }
@@ -935,12 +1063,16 @@ Window {
             Image {
                 anchors.fill: parent
                 anchors.leftMargin: -11; anchors.rightMargin: 11; anchors.topMargin: -4; anchors.bottomMargin: 4
-                source: AssetsBaseUrl + "kotone_p5x/" + (Dat.Colors.darkHour ? "kotone_p5x_rim_dh.png" : "kotone_p5x_rim_pink.png")
+                source: win.isMakoto
+                    ? (AssetsBaseUrl + "makoto/" + (Dat.Colors.darkHour ? "makoto_rim_dh.png" : "makoto_rim_blue.png"))
+                    : (AssetsBaseUrl + "kotone_p5x/" + (Dat.Colors.darkHour ? "kotone_p5x_rim_dh.png" : "kotone_p5x_rim_pink.png"))
                 fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true; cache: true
             }
             Image {
                 anchors.fill: parent
-                source: AssetsBaseUrl + "kotone_p5x/kotone_p5x_e" + win.eyeFrame + ".png"
+                source: win.isMakoto
+                    ? (AssetsBaseUrl + "makoto/makoto_e" + win.eyeFrame + ".png")
+                    : (AssetsBaseUrl + "kotone_p5x/kotone_p5x_e" + win.eyeFrame + ".png")
                 fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true; cache: true
             }
         }
@@ -982,15 +1114,45 @@ Window {
 
             Text {
                 anchors.fill: parent
-                anchors.leftMargin: 64; anchors.rightMargin: 146; anchors.topMargin: 26; anchors.bottomMargin: 24
+                anchors.leftMargin: 64; anchors.rightMargin: 146; anchors.topMargin: 24; anchors.bottomMargin: 22
                 text: win.activePrompt
-                font.family: Dat.Colors.fontDialogue; font.pixelSize: 24; font.weight: Font.DemiBold
+                font.family: Dat.Colors.fontDialogue; font.pixelSize: 23; font.weight: Font.DemiBold
+                fontSizeMode: Text.Fit; minimumPixelSize: 16
                 renderType: Text.NativeRendering; color: win.bodyInk
-                wrapMode: Text.WordWrap; verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
+            }
+
+            Rectangle {
+                id: slThinkingPill
+                visible: win.socialLinkActive && FuukaBrain.busy
+                anchors.right: parent.right; anchors.rightMargin: 42
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 24
+                height: 24; width: slThinkingRow.implicitWidth + 18; radius: 2
+                color: win.pinkFace
+                Row {
+                    id: slThinkingRow
+                    anchors.centerIn: parent; spacing: 6
+                    Rectangle {
+                        width: 7; height: 7; radius: 4; color: win.pureWhite
+                        anchors.verticalCenter: parent.verticalCenter
+                        SequentialAnimation on opacity {
+                            running: slThinkingPill.visible
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.25; duration: 420; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 420; easing.type: Easing.InOutSine }
+                        }
+                    }
+                    Text {
+                        text: FuukaBrain.provider === "nanogpt" ? "CLOUD" : "QWEN"
+                        font.family: Dat.Colors.fontUI; font.pixelSize: 11; font.weight: Font.Black; font.italic: true; font.letterSpacing: 1.0
+                        color: win.pureWhite
+                    }
+                }
             }
 
             Image {
                 id: chevron
+                visible: !(win.socialLinkActive && FuukaBrain.busy)
                 anchors.right: parent.right; anchors.rightMargin: 56; anchors.bottom: parent.bottom; anchors.bottomMargin: 32
                 width: 28; height: 14
                 source: AssetsBaseUrl + "dialogue/chevron.png"
@@ -998,7 +1160,7 @@ Window {
                 property real bobY: 0
                 transform: Translate { y: chevron.bobY }
                 SequentialAnimation on bobY {
-                    running: win.visible && win.hubOpen && !win.searchOpen
+                    running: win.visible && win.hubOpen && !win.searchOpen && chevron.visible
                     loops: Animation.Infinite
                     NumberAnimation { to: 5; duration: 520; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 0; duration: 520; easing.type: Easing.InOutSine }
@@ -1008,8 +1170,11 @@ Window {
 
         Item {
             id: choiceWrap
-            width: 480
-            height: Math.max(220, win.activeChoices.length * 46 + 106)
+            readonly property int rowH: (win.socialLinkActive && !FuukaBrain.busy) ? 58 : 41
+            readonly property int rowStep: rowH + 5
+            width: win.socialLinkActive ? Math.min(Math.round(win.width * 0.46), 660) : 480
+            height: Math.max(220, win.activeChoices.length * rowStep + 106)
+            Behavior on width { NumberAnimation { duration: Dat.Motion.ms(160); easing.type: Easing.OutQuint } }
             anchors.right: kotoneGroup.left; anchors.rightMargin: -48
             anchors.bottom: dialogueBar.top; anchors.bottomMargin: -28
             z: 6
@@ -1025,25 +1190,30 @@ Window {
             }
 
             Row {
-                visible: win.menuPage !== "root"
+                visible: win.socialLinkActive || win.menuPage !== "root"
                 x: 62; y: 16; spacing: 6; z: 3
                 Wid.P3RKeycap { keyText: "ESC"; capSize: 20; fontSize: 10; anchors.verticalCenter: parent.verticalCenter }
                 Text {
-                    text: win.menuPage === "system" ? "SYSTEM & TOOLS" : (win.menuPage === "schedule" ? "SCHEDULE & MAIL" : "POWER OPTIONS")
+                    text: win.socialLinkActive
+                        ? (FuukaBrain.busy
+                            ? "SOCIAL LINK · THINKING..."
+                            : ("SOCIAL LINK · " + (FuukaBrain.vibe === "rank10" ? "RANK 10" : "NAVIGATOR")))
+                        : (win.menuPage === "system" ? "SYSTEM & TOOLS" : (win.menuPage === "schedule" ? "SCHEDULE & MAIL" : "POWER OPTIONS"))
                     font.family: Dat.Colors.fontUI; font.pixelSize: 11; font.weight: Font.Black; font.italic: true; font.letterSpacing: 1.0
                     color: Dat.Colors.brightPinkLight; anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            // 2-Layer Moving Selection Bar inside Alt+Q Choice Box (Fast Front Blush-White + Lagging Electric-Cyan Trail!)
+            // 2-Layer Moving Selection Bar inside Alt+Q Choice Box (Fast Front Blush-White + Lagging Pink/Dark-Hour Trail!)
             Item {
                 id: hubChoiceBarWrap
+                visible: !(win.socialLinkActive && FuukaBrain.busy)
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                 anchors.leftMargin: 58; anchors.rightMargin: 76; anchors.topMargin: 44
-                height: Math.max(41, win.activeChoices.length * 46 - 5)
+                height: Math.max(choiceWrap.rowH, win.activeChoices.length * choiceWrap.rowStep - 5)
                 z: 1
 
-                readonly property real targetY: win.currentIndex * 46
+                readonly property real targetY: win.currentIndex * choiceWrap.rowStep
                 property real frontY: targetY
                 Behavior on frontY { NumberAnimation { duration: Dat.Motion.ms(90); easing.type: Easing.OutQuint } }
                 property real lagY: targetY
@@ -1052,11 +1222,11 @@ Window {
                 // Layer 1 (Behind): Lagging Kotone-Pink / Dark-Hour Trail Bar stretching across stepped rows!
                 Rectangle {
                     readonly property real topE: Math.min(hubChoiceBarWrap.frontY, hubChoiceBarWrap.lagY) - 4
-                    readonly property real botE: Math.max(hubChoiceBarWrap.frontY + 41, hubChoiceBarWrap.lagY + 41)
+                    readonly property real botE: Math.max(hubChoiceBarWrap.frontY + choiceWrap.rowH, hubChoiceBarWrap.lagY + choiceWrap.rowH)
                     x: 0
                     y: Math.round(topE)
                     width: parent.width
-                    height: Math.max(41, Math.round(botE - topE))
+                    height: Math.max(choiceWrap.rowH, Math.round(botE - topE))
                     radius: 2
                     color: win.pillTopStripe
                     antialiasing: true
@@ -1067,7 +1237,7 @@ Window {
                     x: 0
                     y: Math.round(hubChoiceBarWrap.frontY)
                     width: parent.width
-                    height: 41
+                    height: choiceWrap.rowH
                     radius: 2
                     color: win.pillBg
                     clip: true
@@ -1090,10 +1260,13 @@ Window {
                         id: optRow
                         required property var modelData
                         required property int index
-                        width: choiceCol.width; height: 41
-                        property bool isSelected: win.currentIndex === index
+                        width: choiceCol.width; height: choiceWrap.rowH
+                        property bool isSelected: win.currentIndex === index && !(win.socialLinkActive && FuukaBrain.busy)
+                        readonly property string badgeText: optRow.modelData.badge || ""
+                        readonly property bool hasBadge: win.socialLinkActive && badgeText !== ""
 
                         Text {
+                            visible: !win.socialLinkActive || FuukaBrain.busy
                             anchors.centerIn: parent; anchors.verticalCenterOffset: optRow.isSelected ? 1 : 0
                             width: parent.width - 20; horizontalAlignment: Text.AlignHCenter
                             text: optRow.modelData.label
@@ -1104,9 +1277,57 @@ Window {
                             Behavior on color { ColorAnimation { duration: 80 } }
                         }
 
+                        Text {
+                            visible: win.socialLinkActive && !FuukaBrain.busy
+                            anchors.left: parent.left; anchors.leftMargin: 14
+                            anchors.right: optRow.hasBadge ? actionBadgePill.left : parent.right
+                            anchors.rightMargin: optRow.hasBadge ? 10 : 14
+                            anchors.top: parent.top; anchors.topMargin: 4
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 4
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: optRow.hasBadge ? Text.AlignLeft : Text.AlignHCenter
+                            text: optRow.modelData.label
+                            font.family: Dat.Colors.fontUI
+                            font.pixelSize: optRow.isSelected ? 16 : 15
+                            font.weight: optRow.isSelected ? Font.Bold : Font.DemiBold
+                            font.italic: true
+                            fontSizeMode: Text.Fit
+                            minimumPixelSize: 12
+                            lineHeight: 1.08
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            color: optRow.isSelected ? win.pillTextSelected : win.choiceInk
+                            Behavior on color { ColorAnimation { duration: 80 } }
+                        }
+
+                        Rectangle {
+                            id: actionBadgePill
+                            visible: optRow.hasBadge && !FuukaBrain.busy
+                            anchors.right: parent.right; anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: actionBadgeText.implicitWidth + 14
+                            height: 22
+                            radius: 2
+                            color: optRow.isSelected ? win.pinkFace : "#38FFFFFF"
+                            Text {
+                                id: actionBadgeText
+                                anchors.centerIn: parent
+                                text: optRow.badgeText
+                                font.family: Dat.Colors.fontUI
+                                font.pixelSize: 10
+                                font.weight: Font.Black
+                                font.italic: true
+                                font.letterSpacing: 0.6
+                                color: win.pureWhite
+                            }
+                        }
+
                         MouseArea {
-                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            anchors.fill: parent; hoverEnabled: true
+                            cursorShape: (win.socialLinkActive && FuukaBrain.busy) ? Qt.ArrowCursor : Qt.PointingHandCursor
                             onEntered: {
+                                if (win.socialLinkActive && FuukaBrain.busy) return;
                                 if (win.currentIndex !== optRow.index) {
                                     var dir = optRow.index > win.currentIndex ? 1 : -1;
                                     win.currentIndex = optRow.index;
@@ -1681,6 +1902,9 @@ Window {
                 if (event.key === Qt.Key_Escape || event.key === Qt.Key_C || (event.key === Qt.Key_Backspace && win.menuPage !== "root")) {
                     win.hubGoBack();
                     event.accepted = true;
+                } else if (event.key === Qt.Key_F && !win.socialLinkActive && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+                    win.startFuukaSocialLink();
+                    event.accepted = true;
                 } else if (event.key === Qt.Key_Up || event.key === Qt.Key_W || event.key === Qt.Key_Backtab) {
                     win.stepHubChoice(-1);
                     event.accepted = true;
@@ -1691,7 +1915,8 @@ Window {
                     win.activateHubChoice(win.currentIndex);
                     event.accepted = true;
                 } else if (
-                    win.menuPage === "root"
+                    !win.socialLinkActive
+                    && win.menuPage === "root"
                     && event.text
                     && event.text.length === 1
                     && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))

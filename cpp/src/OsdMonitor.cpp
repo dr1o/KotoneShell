@@ -61,6 +61,57 @@ void OsdMonitor::triggerPreview(const QString &kind, int value, bool muted) {
     emit osdTriggered(kind, value, muted);
 }
 
+void OsdMonitor::adjustVolume(int deltaPercent, bool toggleMute) {
+    HRESULT hrInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool didInit = SUCCEEDED(hrInit);
+
+    IMMDeviceEnumerator *enm = nullptr;
+    IMMDevice *dev = nullptr;
+    IAudioEndpointVolume *epv = nullptr;
+    int newVol = m_volume;
+    bool newMuted = m_muted;
+
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                   __uuidof(IMMDeviceEnumerator), reinterpret_cast<void **>(&enm))) && enm) {
+        if (SUCCEEDED(enm->GetDefaultAudioEndpoint(eRender, eMultimedia, &dev)) && dev) {
+            if (SUCCEEDED(dev->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                                        reinterpret_cast<void **>(&epv))) && epv) {
+                float curScalar = 0.5f;
+                BOOL curMute = FALSE;
+                epv->GetMasterVolumeLevelScalar(&curScalar);
+                epv->GetMute(&curMute);
+
+                if (toggleMute) {
+                    newMuted = (curMute == FALSE);
+                    epv->SetMute(newMuted ? TRUE : FALSE, nullptr);
+                    newVol = qBound(0, static_cast<int>(std::lround(curScalar * 100.0f)), 100);
+                } else {
+                    const int curPct = qBound(0, static_cast<int>(std::lround(curScalar * 100.0f)), 100);
+                    newVol = qBound(0, curPct + deltaPercent, 100);
+                    if (curMute != FALSE && deltaPercent > 0) {
+                        epv->SetMute(FALSE, nullptr);
+                        newMuted = false;
+                    } else {
+                        newMuted = (curMute != FALSE);
+                    }
+                    epv->SetMasterVolumeLevelScalar(static_cast<float>(newVol) / 100.0f, nullptr);
+                }
+                epv->Release();
+            }
+            dev->Release();
+        }
+        enm->Release();
+    }
+
+    if (didInit) CoUninitialize();
+
+    const bool changed = (newVol != m_volume || newMuted != m_muted);
+    m_volume = newVol;
+    m_muted = newMuted;
+    if (changed) emit volumeChanged();
+    emit osdTriggered(QStringLiteral("volume"), m_volume, m_muted);
+}
+
 void OsdMonitor::audioThread() {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     IMMDeviceEnumerator *enm = nullptr;

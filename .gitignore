@@ -7,6 +7,8 @@ __pycache__/
 # Local runtime state & logs
 kotone_shell.log
 kotone_shell_cpp.log
+kotone_explorer.log
+notify.log
 settings.json
 calendar_notes.json
 memos.json
@@ -22,8 +24,11 @@ assets/
 ref/
 revisions/
 
-# Third-party binary tools (e.g., FModel, vgmstream)
+# Third-party binary tools (e.g., FModel, vgmstream, UnrealReZen, retoc, umodel)
 tools/FModel/
+tools/UnrealReZen/
+tools/retoc/
+tools/umodel/
 tools/*.exe
 tools/*.dll
 *.zip

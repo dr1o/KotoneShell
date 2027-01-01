@@ -22,6 +22,7 @@ public:
     void stop();
 
     Q_INVOKABLE void triggerPreview(const QString &kind, int value, bool muted);
+    Q_INVOKABLE void adjustVolume(int deltaPercent, bool toggleMute);
 
 signals:
     void volumeChanged();

@@ -30,6 +30,8 @@ class ShellController : public QObject {
     Q_PROPERTY(bool deviceDockHovered READ deviceDockHovered NOTIFY deviceDockHoveredChanged)
     Q_PROPERTY(bool windowsDockHovered READ windowsDockHovered NOTIFY windowsDockHoveredChanged)
     Q_PROPERTY(bool darkHourMode READ darkHourMode WRITE setDarkHourMode NOTIFY darkHourModeChanged)
+    Q_PROPERTY(QString protagonist READ protagonist NOTIFY protagonistChanged)
+    Q_PROPERTY(bool makotoMode READ makotoMode NOTIFY protagonistChanged)
     Q_PROPERTY(QString themeMode READ themeMode NOTIFY themeModeChanged)
     Q_PROPERTY(int darkHourStart READ darkHourStart NOTIFY darkHourScheduleChanged)
     Q_PROPERTY(int darkHourEnd READ darkHourEnd NOTIFY darkHourScheduleChanged)
@@ -82,6 +84,8 @@ public:
     bool windowsDockHovered() const { return m_windowsDockHovered; }
     bool darkHourMode() const { return m_darkHourMode; }
     void setDarkHourMode(bool val);
+    QString protagonist() const { return QStringLiteral("kotone"); }
+    bool makotoMode() const { return false; }
     QString themeMode() const { return m_cfg.themeMode; }
     int darkHourStart() const { return m_cfg.darkHourStart; }
     int darkHourEnd() const { return m_cfg.darkHourEnd; }
@@ -148,9 +152,13 @@ public:
 
     Q_INVOKABLE void setAltTabIndex(int idx);
     Q_INVOKABLE void stepAltTab(int delta, int count);
+    Q_INVOKABLE void toggleAltTabOverview(int count);
+    Q_INVOKABLE void requestAltTabCommit();
     Q_INVOKABLE void openAltTabFromBottom();
     Q_INVOKABLE void closeAltTab();
 
+    Q_INVOKABLE void setProtagonist(const QString &protag);
+    Q_INVOKABLE void toggleProtagonist();
     Q_INVOKABLE void setThemeMode(const QString &mode);
     Q_INVOKABLE void setDarkHourSchedule(int startHour, int endHour);
     Q_INVOKABLE void setWinKeyHookEnabled(bool enabled);
@@ -187,6 +195,7 @@ signals:
     void windowsDockHoveredChanged();
     void dialogueActivated();
     void darkHourModeChanged();
+    void protagonistChanged();
     void themeModeChanged();
     void darkHourScheduleChanged();
     void winKeyHookChanged();
@@ -199,6 +208,7 @@ signals:
     void altTabOpenChanged();
     void altTabIndexChanged();
     void altTabFromBottomChanged();
+    void altTabCommitRequested();
     void hotkeysChanged();
     void osdPreviewRequested(const QString &kind, int value, bool muted);
     void quitRequested();

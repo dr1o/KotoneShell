@@ -31,11 +31,11 @@ Window {
     property int tabWipeDir: 1
     property real counterTickY: 0.0
     property bool colorAnimEnabled: true
-    property bool openFlashOther: false
-    property real chevLeadT: 0.0
-    property real chevTrailT: 0.0
-    property color chevFaceCol: "#FF784E"
-    property color chevSlabCol: "#B0223A"
+    property real sweepT: 1.0
+    property real sweepTrailT: 1.0
+    property color chevFaceCol: "#FF4D7A"
+    property color chevSlabCol: "#B01842"
+    readonly property real sweepTipX: -60 + (win.width + 440) * win.sweepT
 
     // Top-Right S.E.E.S. Circle Emblem + Seamless Alt+Q <-> Alt+Tab Handoff + Dual-Ring Aura!
     readonly property real cornerCircleR: 60
@@ -85,39 +85,45 @@ Window {
     signal closedCompletely()
 
     readonly property bool isDh: Dat.Colors.darkHour
-    readonly property string themeSuffix: isDh ? "dh" : "pink"
+    readonly property bool isMakoto: Dat.Colors.makoto
+    readonly property string themeSuffix: Dat.Colors.themeSuffix
     readonly property color inkBlack: "#12040B"
     readonly property color cyanTrail: isDh ? "#4ADE80" : "#00D8FF"
 
     // Target 3-stop gradual gradation palette:
     // - On open: briefly flashes opposite theme (Dark Hour Green <-> Kotone Sunset Coral-Pink) then smoothly morphs!
     // - On Q/E: smoothly morphs between WINDOWS (Sunset Coral / Dark Hour Emerald) <-> TRAY (Electric Violet / Teal)
-    readonly property bool useAltTheme: openFlashOther ? !isDh : isDh
-    readonly property color targetTop: trayMode
-        ? (useAltTheme ? "#F00E829E" : "#F07433D6")
-        : (useAltTheme ? "#F014B87A" : "#F0FF8644")
-    readonly property color targetMid: trayMode
-        ? (useAltTheme ? "#F20A5B75" : "#F2561FA8")
-        : (useAltTheme ? "#F20E8F5B" : "#F2F7536A")
-    readonly property color targetBot: trayMode
-        ? (useAltTheme ? "#F4063142" : "#F42D1066")
-        : (useAltTheme ? "#F407623D" : "#F4D42D6B")
-    readonly property color targetAccentInk: trayMode
-        ? (useAltTheme ? "#0891B2" : "#6D28D9")
-        : (useAltTheme ? "#0B7A4D" : "#D93D54")
-    readonly property color targetWalletBg: trayMode
-        ? (useAltTheme ? "#EC083344" : "#EC2E1065")
-        : (useAltTheme ? "#EC0A4D32" : "#EC6B1624")
-    readonly property color targetWalletAccent: trayMode
-        ? (useAltTheme ? "#22D3EE" : "#A78BFA")
-        : (useAltTheme ? "#34D399" : "#FF7E4F")
+    // Horizontal center-out gradation helpers: Deep vivid edges (0.0 & 1.0) -> Bright glowing lighter center (midStopPos)!
+    function palTop(isTray, dh) {
+        if (isTray) return dh ? "#F0064E63" : "#F04C1D95";
+        return dh ? "#F0066E4B" : "#F0D91B52";
+    }
+    function palMid(isTray, dh) {
+        if (isTray) return dh ? "#F222D3EE" : "#F2A855F7";
+        return dh ? "#F234E8A8" : "#F2FF78B4";
+    }
+    function palBot(isTray, dh) {
+        if (isTray) return dh ? "#F4064E63" : "#F44C1D95";
+        return dh ? "#F4066E4B" : "#F4D91B52";
+    }
 
-    property color panelTop: targetTop
-    Behavior on panelTop { enabled: win.colorAnimEnabled; ColorAnimation { duration: Dat.Motion.ms(340); easing.type: Easing.OutCubic } }
-    property color panelMid: targetMid
-    Behavior on panelMid { enabled: win.colorAnimEnabled; ColorAnimation { duration: Dat.Motion.ms(340); easing.type: Easing.OutCubic } }
-    property color panelBot: targetBot
-    Behavior on panelBot { enabled: win.colorAnimEnabled; ColorAnimation { duration: Dat.Motion.ms(340); easing.type: Easing.OutCubic } }
+    property color baseTop: palTop(false, isDh)
+    property color baseMid: palMid(false, isDh)
+    property color baseBot: palBot(false, isDh)
+    property color sweepTop: palTop(false, isDh)
+    property color sweepMid: palMid(false, isDh)
+    property color sweepBot: palBot(false, isDh)
+
+    readonly property color targetAccentInk: trayMode
+        ? (isDh ? "#0891B2" : "#6D28D9")
+        : (isDh ? "#0B7A4D" : "#D93D54")
+    readonly property color targetWalletBg: trayMode
+        ? (isDh ? "#EC083344" : "#EC2E1065")
+        : (isDh ? "#EC0A4D32" : "#EC6B1624")
+    readonly property color targetWalletAccent: trayMode
+        ? (isDh ? "#22D3EE" : "#A78BFA")
+        : (isDh ? "#34D399" : "#FF7E4F")
+
     property color accentInk: targetAccentInk
     Behavior on accentInk { enabled: win.colorAnimEnabled; ColorAnimation { duration: Dat.Motion.ms(260); easing.type: Easing.OutCubic } }
     property color walletBg: targetWalletBg
@@ -137,8 +143,11 @@ Window {
     }
 
     function outfitFile(idx) {
+        if (win.isMakoto) {
+            return AssetsBaseUrl + "shop/makoto_alt_" + (win.isDh ? "dh" : "blue") + ".png";
+        }
         var n = ((idx % 6) + 6) % 6 + 1;
-        return AssetsBaseUrl + "shop/kotone_walk_0" + n + "_" + win.themeSuffix + ".png";
+        return AssetsBaseUrl + "shop/kotone_walk_0" + n + "_" + (win.isDh ? "dh" : "pink") + ".png";
     }
 
     function advanceOutfit() {
@@ -152,30 +161,46 @@ Window {
         counterTickAnim.restart();
     }
 
-    function triggerChevron(isTrayCol, dhOverride) {
-        var dh = (dhOverride === undefined) ? isDh : Boolean(dhOverride);
-        chevFaceCol = isTrayCol
+    // Unified Left->Right Color Paint + Matching Incoming Double-Chevron (>>) in 100% Pixel-Locked Unison!
+    function triggerColorSweep(toTray, isInitialOpen) {
+        var dh = win.isDh;
+        if (isInitialOpen) {
+            // Never draw blank: base starts with deep rich Kotone rose / dark emerald tone
+            baseTop = dh ? "#F00B6E4A" : "#F0B8245C";
+            baseMid = dh ? "#F2064A32" : "#F28C123E";
+            baseBot = dh ? "#F40B6E4A" : "#F4B8245C";
+        } else {
+            // Hold the previous tab's gradient solidly on the right while the new tab paints over it!
+            baseTop = sweepTop;
+            baseMid = sweepMid;
+            baseBot = sweepBot;
+        }
+        sweepTop = palTop(toTray, dh);
+        sweepMid = palMid(toTray, dh);
+        sweepBot = palBot(toTray, dh);
+
+        // Vector color ALWAYS matches the NEW incoming color being drawn!
+        chevFaceCol = toTray
             ? (dh ? "#22D3EE" : "#9B6DFF")
-            : (dh ? "#18D48E" : "#FF784E");
-        chevSlabCol = isTrayCol
+            : (dh ? "#18D48E" : "#FF4D7A");
+        chevSlabCol = toTray
             ? (dh ? "#085A70" : "#3B178A")
-            : (dh ? "#065C3E" : "#B0223A");
-        chevLeadT = 0.0;
-        chevTrailT = 0.0;
-        chevronBurstAnim.restart();
+            : (dh ? "#065C3E" : "#B01842");
+
+        colorSweepAnim.stop();
+        sweepT = 0.0;
+        sweepTrailT = 0.0;
+        colorSweepAnim.restart();
     }
 
     function switchMode(toTray) {
         if (win.trayMode === toTray) return;
         Sfx.play("cursor_shop");
         win.actionIdx = -1;
-        win.openFlashOther = false;
-        win.tabWipeDir = toTray ? 1 : -1;
-        // Outgoing tab's color escapes out the right edge as the new tab color sweeps in!
-        triggerChevron(win.trayMode, win.isDh);
+        // New incoming color + matching-color >> vector sweep Left -> Right in unison!
+        triggerColorSweep(toTray, false);
         modeSwapSeq.targetTrayMode = toTray;
         modeSwapSeq.restart();
-        tabWipeAnim.restart();
         spinCircle(toTray ? 1 : -1);
     }
 
@@ -315,12 +340,6 @@ Window {
         advanceOutfit();
         if (listFlick) listFlick.contentY = 0;
 
-        // Prime opposite color (Dark Hour Green <-> Kotone Coral-Pink) without anim, then morph smoothly on open!
-        openColorSettleTimer.stop();
-        colorAnimEnabled = false;
-        openFlashOther = true;
-        colorAnimEnabled = true;
-
         // Check if transitioning directly from Alt+Q -> glide S.E.E.S. circle smoothly from Hub center to top-right!
         circleSwapAnim.stop();
         if (Dat.Motion.canConsumeCircle("hub")) {
@@ -349,11 +368,18 @@ Window {
         keyScope.forceActiveFocus();
         Sfx.play("alttab_open");
         openAnim.restart();
-        win.tabWipeDir = 1;
-        tabWipeAnim.restart();
-        // Opposite starting flash color (!isDh) escapes out as >> right as the active theme sweeps in!
-        triggerChevron(false, !win.isDh);
-        openColorSettleTimer.restart();
+        // Pre-fill deep rose/emerald base immediately (never blank!) and fire the Left->Right sweep
+        // once leftShopPanel has slid onto the screen (120ms) so you see the full pass + >> burst!
+        colorSweepAnim.stop();
+        baseTop = win.isDh ? "#F00B6E4A" : "#F0B8245C";
+        baseMid = win.isDh ? "#F2064A32" : "#F28C123E";
+        baseBot = win.isDh ? "#F40B6E4A" : "#F4B8245C";
+        sweepTop = palTop(false, win.isDh);
+        sweepMid = palMid(false, win.isDh);
+        sweepBot = palBot(false, win.isDh);
+        sweepT = 0.0;
+        sweepTrailT = 0.0;
+        openSweepTimer.restart();
         auraOpenTimer.restart();
         focusTimer.restart();
         focusRetryTimer.restart();
@@ -373,6 +399,13 @@ Window {
     onActiveChanged: {
         if (!active && isOpen && allowAutoClose) {
             Shell.closeAltTab();
+        }
+    }
+
+    Connections {
+        target: Shell
+        function onAltTabCommitRequested() {
+            if (win.isOpen) win.commitSelection();
         }
     }
 
@@ -416,28 +449,28 @@ Window {
     }
 
     Timer {
-        id: openColorSettleTimer
-        interval: 28
+        id: openSweepTimer
+        interval: 55
         repeat: false
-        onTriggered: win.openFlashOther = false
+        onTriggered: {
+            if (win.visible && win.isOpen && !win.trayMode) {
+                win.triggerColorSweep(false, true);
+            }
+        }
     }
 
-    NumberAnimation {
-        id: tabWipeAnim
-        target: win; property: "tabWipeT"; from: 0.0; to: 1.0
-        duration: Dat.Motion.ms(340); easing.type: Easing.InOutCubic
-    }
-
-    // Relay-synced 2x Cel-Shaded Double-Chevron (>>): launches right as the color wipe reaches
-    // the panel's slanted right edge (~145ms), so the old color visibly escapes out as >>!
-    SequentialAnimation {
-        id: chevronBurstAnim
-        PauseAnimation { duration: Dat.Motion.ms(145) }
-        ParallelAnimation {
-            NumberAnimation { target: win; property: "chevLeadT"; from: 0.0; to: 1.0; duration: Dat.Motion.ms(460); easing.type: Easing.OutCubic }
-            SequentialAnimation {
-                PauseAnimation { duration: 80 }
-                NumberAnimation { target: win; property: "chevTrailT"; from: 0.0; to: 1.0; duration: Dat.Motion.ms(460); easing.type: Easing.OutCubic }
+    // Single unified Left -> Right sweep: punchy OutCubic burst matching original >> rocket speed!
+    ParallelAnimation {
+        id: colorSweepAnim
+        NumberAnimation {
+            target: win; property: "sweepT"; from: 0.0; to: 1.0
+            duration: Dat.Motion.ms(420); easing.type: Easing.OutCubic
+        }
+        SequentialAnimation {
+            PauseAnimation { duration: 62 }
+            NumberAnimation {
+                target: win; property: "sweepTrailT"; from: 0.0; to: 1.0
+                duration: Dat.Motion.ms(420); easing.type: Easing.OutCubic
             }
         }
     }
@@ -539,43 +572,61 @@ Window {
 
             readonly property real splitY: Math.round(win.height * 0.515)
 
-            // 1A. Top Slanted Rose-Magenta <-> Electric-Violet Gradual Gradation Panel
+            // 1A. Top Slanted Center-Out Panel: Base Layer (never blank!) + Pixel-Locked Left->Right Reveal Layer!
             Item {
+                id: topColorPanel
                 x: -60; y: 0
                 width: Math.round(win.width * 0.505) + 60
                 height: leftShopPanel.splitY
                 clip: true
                 transform: Matrix4x4 { matrix: Qt.matrix4x4(1, 0.048, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
 
+                // Base Layer: holds previous color solidly (NEVER blank!)
                 Rectangle {
                     anchors.fill: parent
                     antialiasing: true
                     gradient: Gradient {
-                        orientation: Gradient.Vertical
-                        GradientStop { position: 0.0; color: win.panelTop }
-                        GradientStop { position: 0.52; color: win.panelMid }
-                        GradientStop { position: 1.0; color: win.panelBot }
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: win.baseTop }
+                        GradientStop { position: 0.50; color: win.baseMid }
+                        GradientStop { position: 1.0; color: win.baseBot }
                     }
                 }
 
-                // Feathered Directional Diagonal Q/E Wipe Curtain (1 GPU quad, visible only during swap!)
-                Rectangle {
-                    visible: win.tabWipeT > 0.001 && win.tabWipeT < 0.999
-                    readonly property real bandW: parent.width * 0.72
-                    readonly property real startX: win.tabWipeDir > 0 ? -bandW : parent.width
-                    readonly property real endX: win.tabWipeDir > 0 ? parent.width : -bandW
-                    x: startX + (endX - startX) * win.tabWipeT
-                    y: 0
-                    width: bandW
-                    height: parent.height
-                    opacity: Math.sin(win.tabWipeT * Math.PI)
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.00; color: "transparent" }
-                        GradientStop { position: 0.30; color: Qt.rgba(win.walletAccent.r, win.walletAccent.g, win.walletAccent.b, 0.45) }
-                        GradientStop { position: 0.52; color: "#48FFFFFF" }
-                        GradientStop { position: 0.75; color: Qt.rgba(win.panelTop.r, win.panelTop.g, win.panelTop.b, 0.38) }
-                        GradientStop { position: 1.00; color: "transparent" }
+                // Incoming Reveal Layer: right edge is locked 1:1 to win.sweepTipX (the >> spearhead!)
+                Item {
+                    x: 0; y: 0
+                    width: Math.max(0, Math.min(topColorPanel.width, win.sweepTipX + 60))
+                    height: topColorPanel.height
+                    clip: true
+
+                    Rectangle {
+                        x: 0; y: 0
+                        width: topColorPanel.width
+                        height: topColorPanel.height
+                        antialiasing: true
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: win.sweepTop }
+                            GradientStop { position: 0.50; color: win.sweepMid }
+                            GradientStop { position: 1.0; color: win.sweepBot }
+                        }
+                    }
+
+                    // Continuous Left -> Right bright glow pass locked 1:1 to win.sweepTipX (>> spearhead!)
+                    Rectangle {
+                        visible: win.sweepT > 0.002 && win.sweepT < 0.998
+                        x: (win.sweepTipX + 60) - 210
+                        y: 0
+                        width: 240
+                        height: parent.height
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.00; color: "transparent" }
+                            GradientStop { position: 0.48; color: Qt.rgba(win.sweepMid.r, win.sweepMid.g, win.sweepMid.b, 0.72) }
+                            GradientStop { position: 0.82; color: "#58FFFFFF" }
+                            GradientStop { position: 1.00; color: "transparent" }
+                        }
                     }
                 }
             }
@@ -1264,28 +1315,28 @@ Window {
         }
 
         // =====================================================================
-        // 5B. GIANT 2X CEL-SHADED DOUBLE-CHEVRON (>>) ESCAPING OUT THE RIGHT EDGE!
-        //     Exact height match to colored top panel (y: 0 -> splitY = 51.5%), zero white!
+        // 5B. GIANT 2X CEL-SHADED DOUBLE-CHEVRON (>>) DRAWING THE COLOR FROM X=0 & SHOOTING OUT RIGHT!
+        //     Strictly UNDER leftShopPanel (z: -1), pixel-locked to win.sweepTipX!
         // =====================================================================
         Item {
             id: doubleChevronWrap
-            readonly property bool leadVis: win.chevLeadT > 0.002 && win.chevLeadT < 0.998
-            readonly property bool trailVis: win.chevTrailT > 0.002 && win.chevTrailT < 0.998
+            readonly property bool leadVis: win.sweepT > 0.002 && win.sweepT < 0.998
+            readonly property bool trailVis: win.sweepTrailT > 0.002 && win.sweepTrailT < 0.998
             visible: leadVis || trailVis
-            x: Math.round(win.width * 0.445)
+            x: 0
             y: 0
-            width: 340
+            width: win.width
             height: Math.round(win.height * 0.515)
-            z: 6
+            z: -1
 
-            readonly property real travelX: win.width * 0.62 + 190
+            readonly property real trailTipX: -60 + (win.width + 440) * win.sweepTrailT
 
-            // Trailing Chevron (2-Layer Cel-Shaded, staggered 80ms behind lead!)
+            // Trailing Chevron (2-Layer Cel-Shaded, staggered 72ms behind lead!)
             Item {
-                anchors.fill: parent
+                width: 340; height: parent.height
                 visible: doubleChevronWrap.trailVis
                 transform: Translate {
-                    x: -64 + doubleChevronWrap.travelX * win.chevTrailT
+                    x: doubleChevronWrap.trailTipX - 356
                 }
 
                 Shape {
@@ -1322,12 +1373,12 @@ Window {
                 }
             }
 
-            // Lead Chevron (2-Layer Cel-Shaded, flush from y=0 to splitY!)
+            // Lead Chevron (2-Layer Cel-Shaded, tip locked 1:1 to win.sweepTipX!)
             Item {
-                anchors.fill: parent
+                width: 340; height: parent.height
                 visible: doubleChevronWrap.leadVis
                 transform: Translate {
-                    x: 8 + doubleChevronWrap.travelX * win.chevLeadT
+                    x: win.sweepTipX - 306
                 }
 
                 Shape {

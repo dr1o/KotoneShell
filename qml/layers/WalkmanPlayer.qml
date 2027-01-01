@@ -282,25 +282,51 @@ Window {
             spacing: 14
             z: 4
 
-            // Left: Bold 76x76 Spinning Album-Art Disc with Crisp White Ring + Deep Plum Drop
+            // Left: Spinning P3R Vinyl Portal Disc + Pop-Out Chibi PQ2 Kotone!
+            // - Lower legs clipped cleanly inside the bottom curve of the spinning vinyl disc
+            // - Head, hair & shoulders break freely above the top rim of the disc!
             Item {
+                id: kotoneDiscSlot
                 width: 76
                 height: 76
                 anchors.verticalCenter: parent.verticalCenter
-                scale: cdMa.containsMouse ? 0.93 : 1.0
+                scale: cdMa.containsMouse ? 0.94 : 1.0
                 Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
 
-                // Hard offset disc shadow
+                property int pq2Frame: 0
+                readonly property int pq2FrameCount: 181
+
+                Timer {
+                    id: pq2JamTimer
+                    interval: 33  // 30 FPS native PQ2 loop
+                    repeat: true
+                    running: win.visible && win.shouldShow && MediaBackend.playing
+                    onTriggered: {
+                        kotoneDiscSlot.pq2Frame = (kotoneDiscSlot.pq2Frame + 1) % kotoneDiscSlot.pq2FrameCount;
+                    }
+                }
+
+                // Hard offset disc drop shadow
                 Rectangle {
                     x: 4; y: 4
-                    width: parent.width; height: parent.height
-                    radius: width * 0.5
+                    width: 76; height: 76
+                    radius: 38
                     color: win.inkDeep
                     antialiasing: true
                 }
 
+                // Crisp white outer vinyl ring
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    radius: width * 0.5
+                    color: "#FFFFFF"
+                    antialiasing: true
+                }
+
+                // Spinning stylized P3R vinyl disc (theme-matched, zero color clash!)
                 Item {
-                    id: cdSpin
+                    id: vinylSpin
                     anchors.fill: parent
                     rotation: 0
 
@@ -308,67 +334,139 @@ Window {
                         running: win.visible && win.shouldShow && MediaBackend.playing
                         from: 0
                         to: 360
-                        duration: 9500
+                        duration: 5200
                         loops: Animation.Infinite
                     }
 
-                    // Crisp white outer ring
+                    // Deep theme-ink vinyl base
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: -3
-                        radius: width * 0.5
-                        color: "#FFFFFF"
-                        antialiasing: true
-                    }
-
-                    Image {
-                        anchors.fill: parent
-                        visible: MediaBackend.coverUrl !== ""
-                        source: MediaBackend.coverUrl
-                        fillMode: Image.PreserveAspectCrop
-                        smooth: true
-                        mipmap: true
-                        layer.enabled: true
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: circleMask
-                        }
-                    }
-
-                    Rectangle {
-                        visible: MediaBackend.coverUrl === ""
-                        anchors.fill: parent
-                        radius: width * 0.5
+                        radius: 38
                         color: win.inkDeep
                         antialiasing: true
+                    }
 
-                        Image {
-                            anchors.centerIn: parent
-                            width: 36
-                            height: 36
-                            source: AssetsBaseUrl + "audio/music_note_" + win.themeSuffix + ".png"
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
+                    // Subtle spinning theme-colored sheen wedges (Canvas drawn once, rotated on GPU!)
+                    Canvas {
+                        anchors.fill: parent
+                        property bool dhFlag: win.isDh
+                        onDhFlagChanged: requestPaint()
+                        onPaint: {
+                            var ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            var cx = width * 0.5, cy = height * 0.5, r = width * 0.5;
+
+                            // Two opposite glossy vinyl light wedges
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.moveTo(cx, cy);
+                            ctx.arc(cx, cy, r - 2, -0.55, 0.35);
+                            ctx.closePath();
+                            ctx.moveTo(cx, cy);
+                            ctx.arc(cx, cy, r - 2, Math.PI - 0.55, Math.PI + 0.35);
+                            ctx.closePath();
+                            ctx.fillStyle = win.isDh ? "rgba(74, 222, 128, 0.24)" : "rgba(255, 116, 174, 0.28)";
+                            ctx.fill();
+                            ctx.restore();
+
+                            // Concentric vinyl grooves
+                            ctx.strokeStyle = win.isDh ? "rgba(167, 243, 208, 0.22)" : "rgba(255, 200, 225, 0.22)";
+                            ctx.lineWidth = 1.0;
+                            var radii = [32, 26, 20, 14];
+                            for (var i = 0; i < radii.length; i++) {
+                                ctx.beginPath();
+                                ctx.arc(cx, cy, radii[i], 0, Math.PI * 2);
+                                ctx.stroke();
+                            }
+
+                            // Crisp P3R-style dashed accent arc so spin is unmistakably readable!
+                            ctx.strokeStyle = win.activeCyan;
+                            ctx.lineWidth = 2.0;
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, 33, -0.45, 0.45);
+                            ctx.stroke();
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, 33, Math.PI - 0.45, Math.PI + 0.45);
+                            ctx.stroke();
                         }
                     }
 
-                    // Center spindle hole
+                    // Inner vinyl label ring
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 15
-                        height: 15
-                        radius: 8
-                        color: win.inkDeep
+                        width: 24
+                        height: 24
+                        radius: 12
+                        color: win.shadowSlab
                         border.color: "#FFFFFF"
-                        border.width: 2
+                        border.width: 1.5
                         antialiasing: true
                     }
                 }
 
-                // Hover Play/Pause overlay
+                // Pop-Out Mask: UNCLIPPED above disc center (head/shoulders break out!),
+                // CIRCULAR-CLIPPED below disc center (legs tucked cleanly inside the vinyl!)
+                Item {
+                    id: popOutMask
+                    x: -6
+                    y: -36
+                    width: 88
+                    height: 112  // y = -36 .. +76 (exact bottom edge of the 76x76 disc!)
+                    visible: false
+                    layer.enabled: true
+                    layer.smooth: true
+
+                    // Top unclipped region (from top of mask down to vertical center of disc: y=0..74)
+                    Rectangle {
+                        x: 0
+                        y: 0
+                        width: parent.width
+                        height: 74  // 36 (above disc) + 38 (half disc)
+                        color: "#FFFFFF"
+                    }
+                    // Bottom circular clip matching the exact 76x76 disc!
+                    Rectangle {
+                        x: 6
+                        y: 36
+                        width: 76
+                        height: 76
+                        radius: 38
+                        color: "#FFFFFF"
+                        antialiasing: true
+                    }
+                }
+
+                // Masked Chibi PQ2 Kotone standing inside the spinning vinyl, head popping out the top!
+                Item {
+                    x: -6
+                    y: -36
+                    width: 88
+                    height: 112
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: popOutMask
+                    }
+
+                    Image {
+                        id: pq2KotoneSprite
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 10
+                        width: 84
+                        height: 146
+                        source: AssetsBaseUrl + "kotone_3d/loops/pq2_jam/frame_" + String(kotoneDiscSlot.pq2Frame).padStart(4, "0") + ".png"
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                        asynchronous: false
+                        cache: true
+                    }
+                }
+
+                // Hover Play/Pause overlay inside the disc
                 Rectangle {
                     anchors.fill: parent
-                    radius: width * 0.5
+                    radius: 38
                     color: "#B8220015"
                     opacity: cdMa.containsMouse ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: 110 } }

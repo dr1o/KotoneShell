@@ -548,7 +548,7 @@ Window {
                 Image {
                     x: -6; y: 0
                     width: 136; height: 136
-                    source: Qt.resolvedUrl("../../assets/dialogue/fuuka_e1_" + win.themeSuffix + ".png")
+                    source: Qt.resolvedUrl("../../assets/dialogue/fuuka_e1_" + Dat.Colors.themeSuffix + ".png")
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                     mipmap: true

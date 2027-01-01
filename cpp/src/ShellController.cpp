@@ -271,6 +271,7 @@ void ShellController::setAltTabIndex(int idx) { if (m_altTabIndex != idx) { m_al
 void ShellController::stepAltTab(int delta, int count) {
     if (count <= 0) return;
     if (!m_altTabOpen) {
+        closeAllModals(QStringLiteral("alttab"));
         if (m_altTabFromBottom) { m_altTabFromBottom = false; emit altTabFromBottomChanged(); }
         m_altTabOpen = true;
         m_altTabIndex = (delta > 0 ? 1 : count - 1) % count;
@@ -279,6 +280,26 @@ void ShellController::stepAltTab(int delta, int count) {
     } else {
         m_altTabIndex = ((m_altTabIndex + delta) % count + count) % count;
         emit altTabIndexChanged();
+    }
+}
+
+void ShellController::toggleAltTabOverview(int count) {
+    if (m_altTabOpen) {
+        closeAltTab();
+        return;
+    }
+    if (count <= 0) return;
+    closeAllModals(QStringLiteral("alttab"));
+    if (m_altTabFromBottom) { m_altTabFromBottom = false; emit altTabFromBottomChanged(); }
+    m_altTabIndex = (count > 1) ? 1 : 0;
+    m_altTabOpen = true;
+    emit altTabIndexChanged();
+    emit altTabOpenChanged();
+}
+
+void ShellController::requestAltTabCommit() {
+    if (m_altTabOpen) {
+        emit altTabCommitRequested();
     }
 }
 
@@ -294,6 +315,18 @@ void ShellController::openAltTabFromBottom() {
 
 void ShellController::closeAltTab() {
     if (m_altTabOpen) { m_altTabOpen = false; emit altTabOpenChanged(); }
+}
+
+void ShellController::setProtagonist(const QString &) {
+    if (m_cfg.protagonist != QLatin1String("kotone")) {
+        m_cfg.protagonist = QStringLiteral("kotone");
+        SettingsStore::save(m_cfg);
+        emit protagonistChanged();
+    }
+}
+
+void ShellController::toggleProtagonist() {
+    setProtagonist(QStringLiteral("kotone"));
 }
 
 void ShellController::setThemeMode(const QString &mode) {

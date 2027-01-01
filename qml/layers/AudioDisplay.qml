@@ -101,9 +101,12 @@ Window {
             return [
                 { id: "taskbar",     label: "Hide Windows Taskbar",  kind: "toggle",  info: "Hide the native Windows taskbar completely (auto-restores if you quit)." },
                 { id: "winkey",      label: "Replace Windows Key",   kind: "toggle",  info: "Tap solo Windows key to summon Kotone instead of the Start Menu." },
-                { id: "alttab",      label: "P3R Alt+Tab Switcher",  kind: "toggle",  info: "Use the FeMC Shop-style Alt+Tab window switcher across Windows." },
-                { id: "callouts",    label: "Fuuka Live Callouts",   kind: "toggle",  info: "Show Fuuka SEES Navigator pop-ins for low battery, power, snips, & Walkman." },
-                { id: "wipespeed",   label: "Diagonal Slash Speed",  kind: "slider",  info: "Duration of the P5X diagonal slash wipe (lower = faster, higher = slower)." },
+                { id: "alttab",      label: "P3R Alt+Tab Switcher",  kind: "toggle",  info: "Use the FeMC Shop-style Alt+Tab & Win+Tab window switcher across Windows." },
+                { id: "callouts",     label: "Fuuka Live Callouts",   kind: "toggle",  info: "Show Fuuka SEES Navigator pop-ins for low battery, power, snips, & Walkman." },
+                { id: "fuuka_vibe",   label: "Fuuka Vibe",            kind: "cycle",   info: "Switch Fuuka's personality between S.E.E.S. Navigator and Social Link Rank 10." },
+                { id: "fuuka_engine", label: "Fuuka AI Engine",       kind: "cycle",   info: "Switch Fuuka's AI backend between Local Qwen 3.5 (offline) and Cloud NanoGPT." },
+                { id: "fuuka_voice",  label: "Fuuka Voice Clips",     kind: "toggle",  info: "Play Fuuka's voice clips when Tartarus callouts and alerts appear." },
+                { id: "wipespeed",    label: "Diagonal Slash Speed",  kind: "slider",  info: "Duration of the P5X diagonal slash wipe (lower = faster, higher = slower)." },
                 { id: "kb_dialogue", label: "Kotone Hub Keybind",    kind: "keybind", action: "dialogue", info: "Click and press a modifier + key to summon Kotone's Hub." },
                 { id: "kb_search",   label: "Universal Search Key",  kind: "keybind", action: "search",   info: "Click and press a modifier + key to open Universal Search." },
                 { id: "kb_calendar", label: "Calendar Keybind",      kind: "keybind", action: "calendar", info: "Click and press a modifier + key to open the P3R Calendar." },
@@ -234,8 +237,17 @@ Window {
             Sfx.play("toggle");
             Shell.setHideTaskbarEnabled(!Shell.hideTaskbarEnabled);
         } else if (r.id === "callouts") {
-            Sfx.play("toggle");
+            Sfx.play("confirm_1");
             Shell.setFuukaCalloutsEnabled(!Shell.fuukaCalloutsEnabled);
+        } else if (r.id === "fuuka_vibe") {
+            Sfx.play("confirm_1");
+            FuukaBrain.toggleVibe();
+        } else if (r.id === "fuuka_engine") {
+            Sfx.play("confirm_1");
+            FuukaBrain.toggleProvider();
+        } else if (r.id === "fuuka_voice") {
+            Sfx.play("confirm_1");
+            FuukaBrain.voiceEnabled = !FuukaBrain.voiceEnabled;
         } else if (r.id === "sfx") {
             Shell.setSfxEnabled(!Shell.sfxEnabled);
             Sfx.play("toggle");
@@ -749,6 +761,7 @@ Window {
                                     if (rowItem.modelData.id === "alttab") return Shell.customAltTabEnabled;
                                     if (rowItem.modelData.id === "taskbar") return Shell.hideTaskbarEnabled;
                                     if (rowItem.modelData.id === "callouts") return Shell.fuukaCalloutsEnabled;
+                                    if (rowItem.modelData.id === "fuuka_voice") return FuukaBrain.voiceEnabled;
                                     if (rowItem.modelData.id === "sfx") return Shell.sfxEnabled;
                                     return false;
                                 }
@@ -822,6 +835,8 @@ Window {
                                     if (id === "output") return win.activeDeviceName(win.outputDevices, "Default Output");
                                     if (id === "input") return win.activeDeviceName(win.inputDevices, "Default Mic");
                                     if (id === "theme") return win.themeDisplayName();
+                                    if (id === "fuuka_vibe") return FuukaBrain.vibe === "rank10" ? "SOCIAL LINK RANK 10" : "SEES NAVIGATOR";
+                                    if (id === "fuuka_engine") return FuukaBrain.provider === "nanogpt" ? "CLOUD (NANOGPT)" : "LOCAL (QWEN 3.5)";
                                     return "";
                                 }
 

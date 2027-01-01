@@ -57,7 +57,7 @@ Window {
         if (Dat.Colors.darkHour) return AssetsBaseUrl + "hud/word_darkhour.png";
         return AssetsBaseUrl + (isWeekend ? "hud/word_weekend.png" : "hud/word_weekday.png");
     }
-    readonly property string triFile: AssetsBaseUrl + (Dat.Colors.darkHour ? "hud/triangle_dh.png" : "hud/triangle_pink.png")
+    readonly property string triFile: AssetsBaseUrl + "hud/triangle_" + Dat.Colors.themeSuffix + ".png"
 
     // Exact FeMC Reloaded Config.json sub-label tint vs Dark Hour neon lime
     readonly property color subTextCol: Dat.Colors.darkHour ? "#5CFF4D" : "#FFD6AE"

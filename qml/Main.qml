@@ -16,6 +16,11 @@ QtObject {
         return Shell.darkHourMode;
     }
 
+    property bool _syncMakoto: {
+        Dat.Colors.makoto = Shell.makotoMode;
+        return Shell.makotoMode;
+    }
+
     // Tier 2 keep-alive flags (only active during open/close animations)
     property bool _calendarKeepAlive: false
     property bool _monthlyCalendarKeepAlive: false

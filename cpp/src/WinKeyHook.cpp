@@ -60,32 +60,62 @@ LRESULT CALLBACK SoloWinKeyHook::hookProc(int nCode, WPARAM wParam, LPARAM lPara
             const bool isDown = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
             const bool isUp = (wParam == WM_KEYUP || wParam == WM_SYSKEYUP);
 
-            // 1. P3R Shop Alt+Tab Switcher (zero GIL, microsecond C++ hook!)
+            // 0. Hijack Hardware Volume Keys -> Direct WASAPI step + Kotone P3R OSD (blocks ExplorerPatcher/Win OSD!)
+            if (vk == VK_VOLUME_UP || vk == VK_VOLUME_DOWN || vk == VK_VOLUME_MUTE) {
+                if (isDown) {
+                    if (vk == VK_VOLUME_UP) emit self->volumeKeyPressed(2, false);
+                    else if (vk == VK_VOLUME_DOWN) emit self->volumeKeyPressed(-2, false);
+                    else emit self->volumeKeyPressed(0, true);
+                }
+                return 1;
+            }
+
+            // 1. P3R Shop Alt+Tab (Hold-and-Release Cycle) + Win+Tab (Persistent Overview)
             if (self->m_altTabEnabled.load()) {
                 const bool altHeld = (flags & LLKHF_ALTDOWN) != 0;
-                if (vk == VK_TAB && isDown && altHeld) {
-                    const bool ctrlHeld = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-                    if (!ctrlHeld) {
-                        const bool shiftHeld = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-                        self->m_altTabActive = true;
-                        emit self->altTabStep(shiftHeld ? -1 : 1);
-                        return 1;
-                    }
-                } else if (self->m_altTabActive && vk == VK_TAB && isUp) {
-                    self->m_altTabActive = false;
+                const bool winHeld = self->m_winDown ||
+                                     ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0) ||
+                                     ((GetAsyncKeyState(VK_RWIN) & 0x8000) != 0);
+                const bool ctrlHeld = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+
+                if (vk == VK_TAB && isDown && altHeld && !ctrlHeld && !winHeld) {
+                    const bool shiftHeld = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+                    self->m_altTabActive = true;
+                    self->m_swallowTabUp = true;
+                    emit self->altTabStep(shiftHeld ? -1 : 1);
                     return 1;
+                } else if (vk == VK_TAB && isDown && winHeld && !altHeld && !ctrlHeld) {
+                    self->m_otherPressed = true;
+                    self->m_swallowTabUp = true;
+                    self->m_lastComboTick = GetTickCount64();
+                    sendDummyF24();
+                    emit self->winTabPressed();
+                    return 1;
+                } else if (self->m_swallowTabUp && vk == VK_TAB && isUp) {
+                    self->m_swallowTabUp = false;
+                    return 1;
+                } else if (self->m_altTabActive && vk == VK_ESCAPE && isDown) {
+                    self->m_altTabActive = false;
+                    emit self->altTabCancel();
+                    return 1;
+                } else if (self->m_altTabActive && (vk == VK_LMENU || vk == VK_RMENU) && isUp) {
+                    self->m_altTabActive = false;
+                    emit self->altTabCommit();
+                    // Pass Alt key-up through so Windows never thinks Alt is stuck!
                 }
             }
 
             // 1b. Hijack Win+Shift+S / Ctrl+Win+S -> Native P3R Kotone Snip
             if (vk == 'S' && isDown) {
-                const bool winHeld = ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0) ||
+                const bool winHeld = self->m_winDown ||
+                                     ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0) ||
                                      ((GetAsyncKeyState(VK_RWIN) & 0x8000) != 0);
                 if (winHeld) {
                     const bool shiftHeld = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
                     const bool ctrlHeld = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
                     if (shiftHeld || ctrlHeld) {
                         self->m_otherPressed = true;
+                        self->m_lastComboTick = GetTickCount64();
                         sendDummyF24();
                         emit self->snipRequested();
                         return 1;
@@ -102,7 +132,8 @@ LRESULT CALLBACK SoloWinKeyHook::hookProc(int nCode, WPARAM wParam, LPARAM lPara
                             self->m_otherPressed = false;
                         }
                     } else if (isUp) {
-                        if (self->m_winDown && !self->m_otherPressed) {
+                        const bool recentlyCombo = (GetTickCount64() - self->m_lastComboTick) < 350;
+                        if (self->m_winDown && !self->m_otherPressed && !recentlyCombo) {
                             self->m_winDown = false;
                             // Dummy F24 suppresses Start Menu while letting VK_LWIN key-up pass through so Win never sticks!
                             sendDummyF24();
@@ -114,6 +145,7 @@ LRESULT CALLBACK SoloWinKeyHook::hookProc(int nCode, WPARAM wParam, LPARAM lPara
                     }
                 } else if (self->m_winDown && isDown) {
                     self->m_otherPressed = true;
+                    self->m_lastComboTick = GetTickCount64();
                 }
             }
         }

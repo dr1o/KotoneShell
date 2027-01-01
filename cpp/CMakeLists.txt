@@ -66,6 +66,8 @@ set(KOTONE_SOURCES
     src/WalkmanDevice.cpp
     src/BatteryParty.h
     src/BatteryParty.cpp
+    src/FuukaBrain.h
+    src/FuukaBrain.cpp
 )
 
 add_executable(KotoneShell WIN32 ${KOTONE_SOURCES})
@@ -101,4 +103,60 @@ target_link_libraries(KotoneShell PRIVATE
     shlwapi
     wbemuuid
     setupapi
+)
+
+# ==============================================================================
+# KotoneExplorer — Standalone Native C++20 + Qt 6.12 P3R File Explorer
+# ==============================================================================
+set(EXPLORER_SOURCES
+    explorer/explorer_main.cpp
+    explorer/KotoneLoopPlayer.h
+    explorer/KotoneLoopPlayer.cpp
+    explorer/FastDirModel.h
+    explorer/FastDirModel.cpp
+    explorer/ExplorerController.h
+    explorer/ExplorerController.cpp
+    explorer/FramelessWindowHelper.h
+    explorer/FramelessWindowHelper.cpp
+    explorer/ShellThumbProvider.h
+    explorer/ShellThumbProvider.cpp
+    explorer/PreviewInspector.h
+    explorer/PreviewInspector.cpp
+    explorer/FileOpsQueue.h
+    explorer/FileOpsQueue.cpp
+    explorer/FastSearchEngine.h
+    explorer/FastSearchEngine.cpp
+    explorer/WinShellBridge.h
+    explorer/WinShellBridge.cpp
+    explorer/BatchRenamer.h
+    explorer/BatchRenamer.cpp
+    src/SettingsStore.h
+    src/SettingsStore.cpp
+    src/SfxManager.h
+    src/SfxManager.cpp
+)
+
+add_executable(KotoneExplorer WIN32 ${EXPLORER_SOURCES})
+
+target_compile_definitions(KotoneExplorer PRIVATE
+    UNICODE
+    _UNICODE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+)
+
+target_link_libraries(KotoneExplorer PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Qml
+    Qt6::Quick
+    winmm
+    user32
+    gdi32
+    shell32
+    ole32
+    uuid
+    dwmapi
+    shlwapi
 )

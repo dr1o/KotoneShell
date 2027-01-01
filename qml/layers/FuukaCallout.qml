@@ -22,7 +22,7 @@ Window {
     height: 186
 
     readonly property bool isDh: Dat.Colors.darkHour
-    readonly property string themeSuffix: isDh ? "dh" : "pink"
+    readonly property string themeSuffix: Dat.Colors.themeSuffix
     readonly property string level: Shell.calloutLevel
 
     readonly property color triColor: {
@@ -53,6 +53,32 @@ Window {
 
     signal closedCompletely()
 
+    function voiceBucketForCallout() {
+        var combined = ((Shell.calloutTitle || "") + " " + (Shell.calloutMessage || "")).toLowerCase();
+        if (combined.indexOf("overheat") >= 0 || combined.indexOf("thermal") >= 0 || combined.indexOf("gpu") >= 0) {
+            return "overheat_danger";
+        }
+        if (combined.indexOf("battery") >= 0 || combined.indexOf("power") >= 0) {
+            return "battery_low";
+        }
+        if (combined.indexOf("mail") >= 0 || combined.indexOf("message") >= 0 || combined.indexOf("notification") >= 0) {
+            return "mail_arrived";
+        }
+        if (combined.indexOf("calendar") >= 0 || combined.indexOf("schedule") >= 0 || combined.indexOf("full moon") >= 0) {
+            return "schedule_reminder";
+        }
+        if (combined.indexOf("oracle") >= 0 || combined.indexOf("capture") >= 0 || combined.indexOf("snip") >= 0) {
+            return "oracle_scan";
+        }
+        if (level === "critical" || combined.indexOf("urgent") >= 0 || combined.indexOf("danger") >= 0 || combined.indexOf("alert") >= 0) {
+            return "urgent_alert";
+        }
+        if (combined.indexOf("late night") >= 0 || combined.indexOf("midnight") >= 0 || combined.indexOf("dark hour") >= 0) {
+            return "late_night";
+        }
+        return "greeting";
+    }
+
     function showCallout() {
         var geo = WindowHelper.activeScreenGeometry();
         // Flush top-left edge like in-game Tartarus navigator comments!
@@ -65,6 +91,9 @@ Window {
         win.show();
         WindowHelper.showPassiveOsd(win);
         Sfx.play(level === "critical" ? "error" : "alttab_open");
+        if (FuukaBrain.voiceEnabled) {
+            Sfx.playVoiceBucket(voiceBucketForCallout());
+        }
         openAnim.restart();
         hideTimer.interval = (level === "critical") ? 6000 : 4400;
         hideTimer.restart();

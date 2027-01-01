@@ -17,10 +17,12 @@ public:
 
 signals:
     void soloWinPressed();
+    void winTabPressed();
     void altTabStep(int delta);
     void altTabCommit();
     void altTabCancel();
     void snipRequested();
+    void volumeKeyPressed(int deltaStep, bool toggleMute);
 
 private:
     static LRESULT CALLBACK hookProc(int nCode, WPARAM wParam, LPARAM lParam);
@@ -33,5 +35,7 @@ private:
     bool m_winDown = false;
     bool m_otherPressed = false;
     bool m_altTabActive = false;
+    bool m_swallowTabUp = false;
+    ULONGLONG m_lastComboTick = 0;
     std::thread m_thread;
 };
